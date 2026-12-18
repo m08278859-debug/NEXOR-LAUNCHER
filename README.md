@@ -2,7 +2,7 @@
 
 Independent Android launcher for Minecraft Java Edition.
 
-## Current status: Alpha 0.9.3 — mod catalog and Android EGL host foundation
+## Current status: Alpha 0.9.4 — automatic mod-loader profile installers and Android EGL host foundation
 
 NEXOR does not use Microsoft sign-in, Microsoft Client IDs, Xbox authentication,
 or saved account tokens. The player chooses a local nickname. NEXOR derives the
@@ -72,9 +72,20 @@ disabled or removed, and the library can be refreshed. Fabric profile
 installation downloads the official client profile and its Maven libraries,
 merges version metadata, and keeps each profile's mods in an isolated folder.
 
-The Forge, NeoForge and Quilt search/download filters are available, but their
-loader profile installers are not yet integrated. Staging a mod JAR does not
-mean its loader is installed or that the game is launchable:
+Quilt profile installation uses the official Quilt Meta v3 profile and its
+Maven libraries. Forge and NeoForge use their official Maven metadata and
+installer JARs, verify the installer SHA-1 sidecar, then run the official
+headless `--installClient` command as a child Android-Java process so an
+installer's `System.exit` cannot terminate NEXOR. The created profile JSON is
+merged with the vanilla version metadata and checked before it is shown as
+installed. Forge/NeoForge installation requires an Android Java runtime that
+can execute its `bin/java` binary; if the device blocks child-process
+execution, the launcher reports the failure and keeps the game launch gate
+closed.
+
+These installer integrations have not yet been validated on a physical phone.
+Staging a mod JAR does not mean its loader is installed or that the game is
+launchable:
 
 `profiles/<minecraft-version>/<loader>/mods/`
 
