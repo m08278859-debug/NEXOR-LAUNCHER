@@ -11,7 +11,7 @@ Inherited version metadata is resolved recursively (with cycle/depth checks):
 libraries are merged by Maven coordinate, game/JVM argument arrays are
 combined, and child metadata overrides inherited fields. The original Mojang
 JSON is kept intact; a separate effective JSON is written for diagnostics.
-Library OS/architecture/feature rules are evaluated for Linux ARM64.
+Library OS/architecture/feature rules are evaluated for Linux ARM64. A diagnostic launch-plan builder now prepares the classpath, resolves modern and legacy JVM/game arguments, applies Mojang rule conditions, and reports unresolved placeholders. The app exposes this check on the home page; it does not execute the plan.
 
 Legacy virtual-asset and `map_to_resources` aliases are prepared from the
 asset index. The installer indexes object hashes first to avoid repeatedly
@@ -43,10 +43,12 @@ needs real-device validation with both runtime archives; the GLES page checks
 Android graphics independently. Only one HotSpot VM can be active in the
 current app process; switching between Java 17 and 21 after starting a VM
 requires restarting the app. The Android surface and input queue are not yet
-connected to Minecraft's LWJGL/GLFW interfaces. A compatible window/context
-adapter, desktop-OpenGL compatibility layer, native-library preparation,
-classpath and launch-argument builder, and Microsoft/Xbox/Minecraft
-authentication are still required.
+connected to Minecraft's LWJGL/GLFW interfaces. The prepared classpath and
+arguments are diagnostic only and are not yet passed to a game class loader or
+JVM execution entry point. A compatible window/context adapter,
+desktop-OpenGL compatibility layer, Android native-library preparation,
+JVM launch integration, and Microsoft/Xbox/Minecraft authentication are still
+required.
 
 Java 17 is intended for Minecraft releases whose metadata requests Java 17
 (including Minecraft 1.20.1). Java 21 is intended for releases whose metadata
@@ -55,8 +57,8 @@ runnable until its exact metadata and launch path have been validated.
 
 ## Next engine milestones
 
-1. Build the classpath, launch arguments, logging paths and Android-native
-   dependency plan from the resolved metadata.
+1. Connect the diagnostic launch plan to the embedded JVM with safe class
+   loading, process arguments, logging paths and runtime lifecycle management.
 2. Implement the Android window/context adapter expected by the chosen
    LWJGL-compatible layer, including lifecycle, input and audio.
 3. Add Microsoft/Xbox/Minecraft sign-in without collecting or storing account
@@ -77,7 +79,8 @@ runnable until its exact metadata and launch path have been validated.
 ## Build
 
 Open this repository in Android Studio (JDK 17, Android SDK 35, NDK
-28.2.13676358, CMake 3.22.1). CI builds the arm64-v8a debug APK.
+28.2.13676358, CMake 3.22.1). CI runs local JVM tests for launch-plan parsing
+and rule evaluation, then builds and uploads the arm64-v8a debug APK.
 
 ## Licensing
 
