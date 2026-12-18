@@ -43,10 +43,18 @@ internal object MinecraftLaunchPlanBuilder {
         playerUuid: String? = null,
         accessToken: String? = null,
         width: Int? = null,
-        height: Int? = null
+        height: Int? = null,
+        instanceDirectory: File = gameDirectory
     ): MinecraftLaunchPlan {
         require(safeVersionId.matches(versionId)) { "Invalid version identifier" }
         val root = gameDirectory.canonicalFile
+        val instanceRoot = instanceDirectory.canonicalFile
+        require(instanceRoot.path.startsWith(root.path + File.separator)) {
+            "Instance directory escapes game directory"
+        }
+        check(instanceRoot.mkdirs() || instanceRoot.isDirectory) {
+            "Cannot create selected instance directory"
+        }
         val versionDirectory = File(File(root, "versions"), versionId).canonicalFile
         require(versionDirectory.path.startsWith(root.path + File.separator)) {
             "Version directory escapes game directory"
@@ -64,13 +72,13 @@ internal object MinecraftLaunchPlanBuilder {
         val nativesDirectory = File(versionDirectory, "natives")
         val values = linkedMapOf(
             "version_name" to versionId,
-            "game_directory" to root.absolutePath,
+            "game_directory" to instanceRoot.absolutePath,
             "assets_root" to File(root, "assets").absolutePath,
             "assets_index_name" to assetIndex,
             "natives_directory" to nativesDirectory.absolutePath,
             "library_directory" to File(root, "libraries").absolutePath,
             "launcher_name" to "NEXOR",
-            "launcher_version" to "0.5.1",
+            "launcher_version" to "0.7.0",
             "version_type" to metadata.optString("type").ifBlank { "release" },
             "classpath_separator" to File.pathSeparator,
             "classpath" to ""
@@ -243,7 +251,7 @@ internal object MinecraftLaunchPlanBuilder {
         val raw = listOf(
             "-Djava.library.path=${nativesDirectory.absolutePath}",
             "-Dminecraft.launcher.brand=NEXOR",
-            "-Dminecraft.launcher.version=0.5.1",
+            "-Dminecraft.launcher.version=0.7.0",
             "-cp",
             classpath.joinToString(File.pathSeparator) { it.absolutePath }
         )
