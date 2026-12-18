@@ -21,6 +21,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -35,6 +36,8 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.nio.FloatBuffer
 import javax.microedition.khronos.egl.EGLConfig
 import javax.microedition.khronos.opengles.GL10
@@ -51,6 +54,13 @@ private val GraphicsGreen = Color(0xFF55E39A)
 fun GraphicsTestPage() {
     var info by remember { mutableStateOf("Открываем OpenGL ES 3…") }
     var inputInfo by remember { mutableStateOf("Коснись поверхности, чтобы проверить очередь ввода.") }
+    var audioInfo by remember { mutableStateOf("Проверяем OpenAL…") }
+    LaunchedEffect(Unit) {
+        audioInfo = withContext(Dispatchers.IO) {
+            runCatching { JavaRuntimeBridge.probeOpenAlOutput() }
+                .getOrElse { "ERROR: ${it.message ?: it.javaClass.simpleName}" }
+        }
+    }
     val lifecycleOwner = LocalLifecycleOwner.current
     val context = androidx.compose.ui.platform.LocalContext.current
     val gameInput = remember(context) {
@@ -141,6 +151,14 @@ fun GraphicsTestPage() {
                 fontSize = 12.sp,
                 modifier = Modifier.padding(14.dp)
             )
+        }
+        Text("ANDROID AUDIO / OPENAL", color = GraphicsGreen, fontSize = 10.sp)
+        Surface(
+            color = GraphicsPanel,
+            shape = RoundedCornerShape(14.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text(text = audioInfo, color = Color.White, fontSize = 12.sp, modifier = Modifier.padding(14.dp))
         }
         Text("РЕЗУЛЬТАТ ПРОВЕРКИ", color = GraphicsGreen, fontSize = 10.sp)
         Surface(
