@@ -1,6 +1,8 @@
 package com.nexor.launcher
 
 import android.content.Context
+import android.view.KeyEvent
+import android.view.MotionEvent
 import android.opengl.GLES20
 import android.opengl.GLSurfaceView
 import android.os.Handler
@@ -102,7 +104,7 @@ fun GraphicsTestPage() {
         }
         Spacer(Modifier.height(4.dp))
         Text(
-            "Важно: этот тест подтверждает работу Android GLES. Для Minecraft ещё нужен адаптер LWJGL/GLFW, обработка ввода и совместимость desktop OpenGL.",
+            "JNI уже получает EGL-контекст и очередь сенсорных/клавиатурных событий. Это базовый Android host; адаптер LWJGL/GLFW и совместимость desktop OpenGL ещё не реализованы.",
             color = GraphicsMuted,
             fontSize = 11.sp
         )
@@ -116,9 +118,37 @@ private class GraphicsProbeView(
     init {
         setEGLContextClientVersion(3)
         setEGLConfigChooser(8, 8, 8, 8, 16, 0)
+        isFocusable = true
+        isFocusableInTouchMode = true
         preserveEGLContextOnPause = true
         setRenderer(GraphicsProbeRenderer(onInfo))
         renderMode = RENDERMODE_CONTINUOUSLY
+    }
+
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        if (event.pointerCount > 0) {
+            val index = event.actionIndex.coerceIn(0, event.pointerCount - 1)
+            runCatching {
+                JavaRuntimeBridge.pushTouchEvent(
+                    event.actionMasked,
+                    event.getX(index),
+                    event.getY(index),
+                    event.getPointerId(index)
+                )
+            }
+        }
+        requestFocus()
+        return true
+    }
+
+    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        runCatching { JavaRuntimeBridge.pushKeyEvent(keyCode, 1) }
+        return true
+    }
+
+    override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean {
+        runCatching { JavaRuntimeBridge.pushKeyEvent(keyCode, 0) }
+        return true
     }
 }
 
@@ -148,6 +178,8 @@ private class GraphicsProbeRenderer(
         val renderer = GLES20.glGetString(GLES20.GL_RENDERER) ?: "неизвестно"
         val version = GLES20.glGetString(GLES20.GL_VERSION) ?: "неизвестно"
         val shading = GLES20.glGetString(GLES20.GL_SHADING_LANGUAGE_VERSION) ?: "неизвестно"
+        val nativeEgl = runCatching { JavaRuntimeBridge.captureCurrentEglContext() }
+            .getOrElse { "ERROR: JNI EGL host: ${it.message ?: "ошибка"}" }
         val maxTexture = IntArray(1)
         GLES20.glGetIntegerv(GLES20.GL_MAX_TEXTURE_SIZE, maxTexture, 0)
         val drawStatus = if (program != 0) "тестовый шейдер собран" else "ошибка компиляции шейдера"
@@ -158,6 +190,8 @@ private class GraphicsProbeRenderer(
                     "OpenGL ES: $version\n" +
                     "GLSL: $shading\n" +
                     "Макс. текстура: ${maxTexture[0]} px\n" +
+                    "JNI EGL: $nativeEgl\n" +
+                    "Нативная очередь ввода: готова\n" +
                     "Результат: $drawStatus"
             )
         }
@@ -165,6 +199,7 @@ private class GraphicsProbeRenderer(
 
     override fun onSurfaceChanged(gl: GL10?, width: Int, height: Int) {
         GLES20.glViewport(0, 0, width.coerceAtLeast(1), height.coerceAtLeast(1))
+        runCatching { JavaRuntimeBridge.updateGraphicsSurfaceSize(width, height) }
     }
 
     override fun onDrawFrame(gl: GL10?) {
