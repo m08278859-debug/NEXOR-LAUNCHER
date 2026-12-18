@@ -23,6 +23,8 @@ internal class AndroidGameInputAdapter(
     private var primaryPointerId: Int? = null
     private var lastMouseX = 0f
     private var lastMouseY = 0f
+    private var primaryPointerStartX = 0f
+    private var primaryPointerStartY = 0f
     private var primaryPointerMoved = false
 
     var sensitivity: Float = sensitivity.coerceIn(0.1f, 4f)
@@ -56,6 +58,8 @@ internal class AndroidGameInputAdapter(
                     primaryPointerId = pointerId
                     lastMouseX = x
                     lastMouseY = y
+                    primaryPointerStartX = x
+                    primaryPointerStartY = y
                     primaryPointerMoved = false
                 }
             }
@@ -63,8 +67,8 @@ internal class AndroidGameInputAdapter(
                 if (primaryPointerId == pointerId) {
                     val dx = (x - lastMouseX) * sensitivity
                     val dy = (y - lastMouseY) * sensitivity
-                    if (abs(x - lastMouseX) > TAP_SLOP_PX ||
-                        abs(y - lastMouseY) > TAP_SLOP_PX) {
+                    if (abs(x - primaryPointerStartX) > TAP_SLOP_PX ||
+                        abs(y - primaryPointerStartY) > TAP_SLOP_PX) {
                         primaryPointerMoved = true
                     }
                     if (dx != 0f || dy != 0f) mouseMoveSink(dx, dy)
@@ -74,7 +78,10 @@ internal class AndroidGameInputAdapter(
             }
             ACTION_UP, ACTION_POINTER_UP -> {
                 if (primaryPointerId == pointerId) {
-                    if (!primaryPointerMoved) {
+                    val isTap = !primaryPointerMoved &&
+                        abs(x - primaryPointerStartX) <= TAP_SLOP_PX &&
+                        abs(y - primaryPointerStartY) <= TAP_SLOP_PX
+                    if (isTap) {
                         mouseButtonSink(MOUSE_BUTTON_LEFT, MOUSE_ACTION_PRESS, x, y)
                         mouseButtonSink(MOUSE_BUTTON_LEFT, MOUSE_ACTION_RELEASE, x, y)
                     }
