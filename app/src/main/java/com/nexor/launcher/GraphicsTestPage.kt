@@ -67,6 +67,9 @@ fun GraphicsTestPage() {
             },
             scrollSink = { horizontal, vertical ->
                 runCatching { JavaRuntimeBridge.pushScrollEvent(horizontal, vertical) }
+            },
+            characterSink = { codePoint ->
+                runCatching { JavaRuntimeBridge.pushCharacterEvent(codePoint) }
             }
         )
     }
