@@ -44,10 +44,11 @@ class AndroidGlfwKeyCodeMapperTest {
         )
 
         adapter.onTouch(AndroidGameInputAdapter.ACTION_DOWN, 10f, 20f, 4)
-        adapter.onTouch(AndroidGameInputAdapter.ACTION_MOVE, 25f, 33f, 4)
-        adapter.onTouch(AndroidGameInputAdapter.ACTION_UP, 25f, 33f, 4)
+        adapter.onTouch(AndroidGameInputAdapter.ACTION_MOVE, 14f, 24f, 4)
+        adapter.onTouch(AndroidGameInputAdapter.ACTION_MOVE, 19f, 29f, 4)
+        adapter.onTouch(AndroidGameInputAdapter.ACTION_UP, 19f, 29f, 4)
 
-        assertEquals(listOf(15f to 13f), deltas)
+        assertEquals(listOf(4f to 4f, 5f to 5f), deltas)
         assertEquals(emptyList<Int>(), clicks)
     }
 
