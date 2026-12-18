@@ -43,6 +43,7 @@ internal object MinecraftLaunchPlanBuilder {
         gameDirectory: File,
         runtimeHome: File,
         playerName: String = OfflinePlayerProfile.DEFAULT_NAME,
+        session: MinecraftAccountSession? = null,
         width: Int? = null,
         height: Int? = null,
         instanceDirectory: File = gameDirectory
@@ -87,12 +88,22 @@ internal object MinecraftLaunchPlanBuilder {
             "classpath_separator" to File.pathSeparator,
             "classpath" to ""
         )
-        val offlineName = OfflinePlayerProfile.requireValidName(playerName)
-        val offlineUuid = OfflinePlayerProfile.uuidWithoutDashes(offlineName)
-        values["auth_player_name"] = offlineName
-        values["auth_uuid"] = offlineUuid
-        // A local nickname is not an authenticated Minecraft session.
-        // Leave token/session placeholders unresolved; never fabricate credentials.
+        val effectivePlayerName = session?.playerName ?: OfflinePlayerProfile.requireValidName(playerName)
+        val effectiveUuid = session?.uuid?.replace("-", "")?.lowercase()
+            ?: OfflinePlayerProfile.uuidWithoutDashes(effectivePlayerName)
+        values["auth_player_name"] = effectivePlayerName
+        values["auth_uuid"] = effectiveUuid
+        if (session != null) {
+            require(session.accessToken.isNotBlank()) { "Minecraft account session has no access token" }
+            require(effectiveUuid.matches(Regex("[a-f0-9]{32}"))) { "Minecraft account session has an invalid UUID" }
+            values["auth_access_token"] = session.accessToken
+            values["auth_session"] = "token:${session.accessToken}:$effectiveUuid"
+            values["auth_xuid"] = session.xuid
+            values["user_type"] = "msa"
+            values["user_properties"] = "{}"
+        }
+        // Without an authenticated account, token/session placeholders remain
+        // unresolved. Local nicknames never fabricate game credentials.
         val loggingFile = metadata.optJSONObject("logging")?.optJSONObject("client")
             ?.optJSONObject("file")
         val loggingId = loggingFile?.optString("id")?.takeIf { it.isNotBlank() }
