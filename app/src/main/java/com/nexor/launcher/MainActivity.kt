@@ -138,7 +138,7 @@ private fun NexorApp() {
             containerColor = Night,
             bottomBar = {
                 NavigationBar(containerColor = Panel) {
-                    Page.entries.forEach { item ->
+                    Page.entries.filter { it != Page.GRAPHICS_TEST }.forEach { item ->
                         NavigationBarItem(
                             selected = page == item,
                             onClick = { page = item },
@@ -211,7 +211,8 @@ private fun NexorApp() {
                         }
                     )
                     Page.MODS -> ModsPage()
-                    Page.SETTINGS -> SettingsPage()
+                    Page.SETTINGS -> SettingsPage(onOpenGraphics = { page = Page.GRAPHICS_TEST })
+                    Page.GRAPHICS_TEST -> GraphicsTestPage()
                 }
                 Spacer(Modifier.height(18.dp))
             }
@@ -412,11 +413,21 @@ private fun ModsPage() {
 }
 
 @Composable
-private fun SettingsPage() {
+private fun SettingsPage(onOpenGraphics: () -> Unit) {
     Text("НАСТРОЙКИ", fontSize = 22.sp, fontWeight = FontWeight.Bold)
     Spacer(Modifier.height(14.dp))
     FeatureCard(Icons.Default.Memory, "Память", "Настройка лимита памяти после интеграции JVM.")
     FeatureCard(Icons.Default.Tune, "Графика", "Графический адаптер Android и профили совместимости.")
     FeatureCard(Icons.Default.Folder, "Игровые файлы", "Файлы хранятся во внутреннем каталоге приложения.")
-    FeatureCard(Icons.Default.Info, "О приложении", "NEXOR LAUNCHER · Alpha 0.2")
+    Button(
+        onClick = onOpenGraphics,
+        modifier = Modifier.fillMaxWidth().height(50.dp),
+        colors = ButtonDefaults.buttonColors(containerColor = Green, contentColor = Night),
+        shape = RoundedCornerShape(12.dp)
+    ) {
+        Icon(Icons.Default.Memory, contentDescription = null)
+        Spacer(Modifier.width(8.dp))
+        Text("ПРОВЕРИТЬ OPENGL ES", fontWeight = FontWeight.Bold)
+    }
+    FeatureCard(Icons.Default.Info, "О приложении", "NEXOR LAUNCHER · Alpha 0.3")
 }
