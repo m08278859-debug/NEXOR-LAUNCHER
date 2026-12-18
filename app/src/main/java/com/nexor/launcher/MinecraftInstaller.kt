@@ -21,7 +21,9 @@ data class InstallResult(
     val installedClient: File,
     val downloadedAssets: Int,
     val downloadedLibraries: Int,
-    val requiredJavaMajor: Int
+    val requiredJavaMajor: Int,
+    val downloadedLoggingConfig: Boolean = false,
+    val virtualizedAssets: Int = 0
 )
 
 private data class LibraryArtifact(val url: String, val path: String, val sha1: String?)
@@ -55,6 +57,28 @@ class MinecraftInstaller {
         val clientJar = File(versionDirectory, "${version.id}.jar")
         onProgress("Загружаем клиент Minecraft…")
         downloadTo(clientUrl, clientJar, clientInfo.optString("sha1").takeIf { it.isNotBlank() })
+
+        onProgress("Загружаем конфигурацию логирования…")
+        val loggingConfig = metadata.optJSONObject("logging")?.optJSONObject("client")
+        var downloadedLoggingConfig = false
+        if (loggingConfig != null) {
+            val fileInfo = loggingConfig.optJSONObject("file")
+            if (fileInfo != null) {
+                val configId = fileInfo.optString("id")
+                require(configId.matches(Regex("[A-Za-z0-9._-]{1,120}"))) {
+                    "Invalid logging configuration id"
+                }
+                val configUrl = fileInfo.optString("url")
+                require(configUrl.startsWith("https://")) { "Invalid logging configuration URL" }
+                val configFile = safeChild(File(gameDirectory, "assets/log_configs"), configId)
+                downloadTo(
+                    configUrl,
+                    configFile,
+                    fileInfo.optString("sha1").takeIf { it.isNotBlank() }
+                )
+                downloadedLoggingConfig = true
+            }
+        }
 
         onProgress("Загружаем Java-библиотеки…")
         val libraryItems = metadata.optJSONArray("libraries")
@@ -100,6 +124,7 @@ class MinecraftInstaller {
         }
 
         var downloadedAssets = 0
+        var virtualizedAssets = 0
         val assetIndexInfo = metadata.optJSONObject("assetIndex")
         if (assetIndexInfo != null) {
             onProgress("Загружаем индекс ресурсов…")
@@ -120,7 +145,10 @@ class MinecraftInstaller {
                     val hash = objects.getJSONObject(keys.next()).optString("hash")
                     if (hash.matches(Regex("[a-fA-F0-9]{40}"))) hashes.add(hash.lowercase())
                 }
+                val virtualAssets = assetIndexInfo.optBoolean("virtual", false)
+                val mappedResources = assetIndexInfo.optBoolean("map_to_resources", false)
                 val counter = AtomicInteger(0)
+                val virtualCounter = AtomicInteger(0)
                 onProgress("Загружаем ресурсы: ${hashes.size} файлов…")
                 hashes.chunked(4).forEach { batch ->
                     coroutineScope {
@@ -131,6 +159,29 @@ class MinecraftInstaller {
                                     val target = safeChild(File(gameDirectory, "assets/objects"), "$prefix/$hash")
                                     val address = "https://resources.download.minecraft.net/$prefix/$hash"
                                     downloadTo(address, target, hash)
+                                    val objectKeys = objects.keys()
+                                    while (objectKeys.hasNext()) {
+                                        val objectKey = objectKeys.next()
+                                        val objectHash = objects.getJSONObject(objectKey)
+                                            .optString("hash").lowercase()
+                                        if (objectHash != hash) continue
+                                        if (virtualAssets) {
+                                            val alias = safeChild(
+                                                File(gameDirectory, "assets/virtual/$assetIndexId"),
+                                                objectKey
+                                            )
+                                            linkOrCopy(target, alias)
+                                            virtualCounter.incrementAndGet()
+                                        }
+                                        if (mappedResources) {
+                                            val alias = safeChild(
+                                                File(gameDirectory, "resources"),
+                                                objectKey
+                                            )
+                                            linkOrCopy(target, alias)
+                                            virtualCounter.incrementAndGet()
+                                        }
+                                    }
                                     val done = counter.incrementAndGet()
                                     if (done == hashes.size || done % 50 == 0) {
                                         onProgress("Ресурсы: $done / ${hashes.size}")
@@ -141,6 +192,7 @@ class MinecraftInstaller {
                     }
                 }
                 downloadedAssets = hashes.size
+                virtualizedAssets = virtualCounter.get()
             }
         }
 
@@ -151,7 +203,9 @@ class MinecraftInstaller {
             installedClient = clientJar,
             downloadedAssets = downloadedAssets,
             downloadedLibraries = libraryCounter.get(),
-            requiredJavaMajor = requiredJavaMajor
+            requiredJavaMajor = requiredJavaMajor,
+            downloadedLoggingConfig = downloadedLoggingConfig,
+            virtualizedAssets = virtualizedAssets
         )
     }
 
@@ -239,6 +293,18 @@ class MinecraftInstaller {
         } finally {
             connection.disconnect()
             if (temporary.exists()) temporary.delete()
+        }
+    }
+
+    private fun linkOrCopy(source: File, destination: File) {
+        destination.parentFile?.let {
+            check(it.mkdirs() || it.isDirectory) { "Cannot create asset alias directory" }
+        }
+        if (destination.exists()) return
+        try {
+            java.nio.file.Files.createLink(destination.toPath(), source.toPath())
+        } catch (_: Exception) {
+            source.copyTo(destination, overwrite = false)
         }
     }
 
