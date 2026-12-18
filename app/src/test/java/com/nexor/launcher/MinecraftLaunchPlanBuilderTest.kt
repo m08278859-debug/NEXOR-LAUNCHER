@@ -222,299 +222,7 @@ class MinecraftLaunchPlanBuilderTest {
               "assets":"pre-1.6",
               "assetIndex":{"id":"pre-1.6"},
               "libraries":[{"name":"org.lwjgl.lwjgl:lwjgl:2.9.0"}],
-              "minecraftArguments":"${'
-        val game = temporaryFolder.newFolder("game")
-        val versionId = "1.12.2"
-        val versionDirectory = File(File(game, "versions"), versionId).apply { mkdirs() }
-        File(versionDirectory, "$versionId.jar").writeText("client")
-        val oldLwjgl = File(
-            game,
-            "libraries/org/lwjgl/lwjgl/lwjgl/2.9.4/lwjgl-2.9.4.jar"
-        ).apply {
-            parentFile?.mkdirs()
-            writeText("lwjgl2")
-        }
-        val metadata = JSONObject(
-            """
-            {
-              "mainClass":"net.minecraft.client.main.Main",
-              "libraries":[
-                {"name":"org.lwjgl.lwjgl:lwjgl:2.9.4"},
-                {"name":"org.lwjgl.lwjgl:lwjgl-platform:2.9.4:windows-natives"}
-              ],
-              "minecraftArguments":"--username \"Nexor Tester\" --version ${'$'}{version_name}"
-            }
-            """.trimIndent()
-        )
-
-        val plan = MinecraftLaunchPlanBuilder.build(
-            versionId = versionId,
-            metadata = metadata,
-            gameDirectory = game,
-            runtimeHome = temporaryFolder.newFolder("java"),
-            playerName = "NexorTester"
-        )
-
-        assertEquals(listOf("--username", "Nexor Tester", "--version", versionId), plan.gameArguments)
-        assertEquals(8, plan.javaMajor)
-        assertTrue(plan.classpath.contains(oldLwjgl))
-        assertEquals(1, plan.skippedLibraries)
-        assertTrue(plan.missingLibraries.isEmpty())
-    }
-
-    @Test
-    fun usesPerLoaderInstanceDirectoryForGameDirectoryPlaceholder() {
-        val game = temporaryFolder.newFolder("game")
-        val versionId = "fabric-loader-0.16.10-1.20.1"
-        val versionDirectory = File(File(game, "versions"), versionId).apply { mkdirs() }
-        File(versionDirectory, "$versionId.jar").writeText("client")
-        val instance = File(game, "profiles/1.20.1/fabric")
-        val metadata = JSONObject(
-            """
-            {
-              "javaVersion":{"majorVersion":17},
-              "mainClass":"net.fabricmc.loader.impl.launch.knot.KnotClient",
-              "arguments":{
-                "jvm":["-Xmx2G"],
-                "game":["--gameDir","${'$'}{game_directory}"]
-              }
-            }
-            """.trimIndent()
-        )
-
-        val plan = MinecraftLaunchPlanBuilder.build(
-            versionId = versionId,
-            metadata = metadata,
-            gameDirectory = game,
-            runtimeHome = temporaryFolder.newFolder("java"),
-            instanceDirectory = instance
-        )
-
-        assertEquals(instance.canonicalPath, plan.gameArguments[1])
-        assertTrue(plan.isMetadataComplete)
-    }
-
-}
-}{auth_player_name} ${'
-        val game = temporaryFolder.newFolder("game")
-        val versionId = "1.12.2"
-        val versionDirectory = File(File(game, "versions"), versionId).apply { mkdirs() }
-        File(versionDirectory, "$versionId.jar").writeText("client")
-        val oldLwjgl = File(
-            game,
-            "libraries/org/lwjgl/lwjgl/lwjgl/2.9.4/lwjgl-2.9.4.jar"
-        ).apply {
-            parentFile?.mkdirs()
-            writeText("lwjgl2")
-        }
-        val metadata = JSONObject(
-            """
-            {
-              "mainClass":"net.minecraft.client.main.Main",
-              "libraries":[
-                {"name":"org.lwjgl.lwjgl:lwjgl:2.9.4"},
-                {"name":"org.lwjgl.lwjgl:lwjgl-platform:2.9.4:windows-natives"}
-              ],
-              "minecraftArguments":"--username \"Nexor Tester\" --version ${'$'}{version_name}"
-            }
-            """.trimIndent()
-        )
-
-        val plan = MinecraftLaunchPlanBuilder.build(
-            versionId = versionId,
-            metadata = metadata,
-            gameDirectory = game,
-            runtimeHome = temporaryFolder.newFolder("java"),
-            playerName = "NexorTester"
-        )
-
-        assertEquals(listOf("--username", "Nexor Tester", "--version", versionId), plan.gameArguments)
-        assertEquals(8, plan.javaMajor)
-        assertTrue(plan.classpath.contains(oldLwjgl))
-        assertEquals(1, plan.skippedLibraries)
-        assertTrue(plan.missingLibraries.isEmpty())
-    }
-
-    @Test
-    fun usesPerLoaderInstanceDirectoryForGameDirectoryPlaceholder() {
-        val game = temporaryFolder.newFolder("game")
-        val versionId = "fabric-loader-0.16.10-1.20.1"
-        val versionDirectory = File(File(game, "versions"), versionId).apply { mkdirs() }
-        File(versionDirectory, "$versionId.jar").writeText("client")
-        val instance = File(game, "profiles/1.20.1/fabric")
-        val metadata = JSONObject(
-            """
-            {
-              "javaVersion":{"majorVersion":17},
-              "mainClass":"net.fabricmc.loader.impl.launch.knot.KnotClient",
-              "arguments":{
-                "jvm":["-Xmx2G"],
-                "game":["--gameDir","${'$'}{game_directory}"]
-              }
-            }
-            """.trimIndent()
-        )
-
-        val plan = MinecraftLaunchPlanBuilder.build(
-            versionId = versionId,
-            metadata = metadata,
-            gameDirectory = game,
-            runtimeHome = temporaryFolder.newFolder("java"),
-            instanceDirectory = instance
-        )
-
-        assertEquals(instance.canonicalPath, plan.gameArguments[1])
-        assertTrue(plan.isMetadataComplete)
-    }
-
-}
-}{auth_session} --gameDir ${'
-        val game = temporaryFolder.newFolder("game")
-        val versionId = "1.12.2"
-        val versionDirectory = File(File(game, "versions"), versionId).apply { mkdirs() }
-        File(versionDirectory, "$versionId.jar").writeText("client")
-        val oldLwjgl = File(
-            game,
-            "libraries/org/lwjgl/lwjgl/lwjgl/2.9.4/lwjgl-2.9.4.jar"
-        ).apply {
-            parentFile?.mkdirs()
-            writeText("lwjgl2")
-        }
-        val metadata = JSONObject(
-            """
-            {
-              "mainClass":"net.minecraft.client.main.Main",
-              "libraries":[
-                {"name":"org.lwjgl.lwjgl:lwjgl:2.9.4"},
-                {"name":"org.lwjgl.lwjgl:lwjgl-platform:2.9.4:windows-natives"}
-              ],
-              "minecraftArguments":"--username \"Nexor Tester\" --version ${'$'}{version_name}"
-            }
-            """.trimIndent()
-        )
-
-        val plan = MinecraftLaunchPlanBuilder.build(
-            versionId = versionId,
-            metadata = metadata,
-            gameDirectory = game,
-            runtimeHome = temporaryFolder.newFolder("java"),
-            playerName = "NexorTester"
-        )
-
-        assertEquals(listOf("--username", "Nexor Tester", "--version", versionId), plan.gameArguments)
-        assertEquals(8, plan.javaMajor)
-        assertTrue(plan.classpath.contains(oldLwjgl))
-        assertEquals(1, plan.skippedLibraries)
-        assertTrue(plan.missingLibraries.isEmpty())
-    }
-
-    @Test
-    fun usesPerLoaderInstanceDirectoryForGameDirectoryPlaceholder() {
-        val game = temporaryFolder.newFolder("game")
-        val versionId = "fabric-loader-0.16.10-1.20.1"
-        val versionDirectory = File(File(game, "versions"), versionId).apply { mkdirs() }
-        File(versionDirectory, "$versionId.jar").writeText("client")
-        val instance = File(game, "profiles/1.20.1/fabric")
-        val metadata = JSONObject(
-            """
-            {
-              "javaVersion":{"majorVersion":17},
-              "mainClass":"net.fabricmc.loader.impl.launch.knot.KnotClient",
-              "arguments":{
-                "jvm":["-Xmx2G"],
-                "game":["--gameDir","${'$'}{game_directory}"]
-              }
-            }
-            """.trimIndent()
-        )
-
-        val plan = MinecraftLaunchPlanBuilder.build(
-            versionId = versionId,
-            metadata = metadata,
-            gameDirectory = game,
-            runtimeHome = temporaryFolder.newFolder("java"),
-            instanceDirectory = instance
-        )
-
-        assertEquals(instance.canonicalPath, plan.gameArguments[1])
-        assertTrue(plan.isMetadataComplete)
-    }
-
-}
-}{game_directory} --assetsDir ${'
-        val game = temporaryFolder.newFolder("game")
-        val versionId = "1.12.2"
-        val versionDirectory = File(File(game, "versions"), versionId).apply { mkdirs() }
-        File(versionDirectory, "$versionId.jar").writeText("client")
-        val oldLwjgl = File(
-            game,
-            "libraries/org/lwjgl/lwjgl/lwjgl/2.9.4/lwjgl-2.9.4.jar"
-        ).apply {
-            parentFile?.mkdirs()
-            writeText("lwjgl2")
-        }
-        val metadata = JSONObject(
-            """
-            {
-              "mainClass":"net.minecraft.client.main.Main",
-              "libraries":[
-                {"name":"org.lwjgl.lwjgl:lwjgl:2.9.4"},
-                {"name":"org.lwjgl.lwjgl:lwjgl-platform:2.9.4:windows-natives"}
-              ],
-              "minecraftArguments":"--username \"Nexor Tester\" --version ${'$'}{version_name}"
-            }
-            """.trimIndent()
-        )
-
-        val plan = MinecraftLaunchPlanBuilder.build(
-            versionId = versionId,
-            metadata = metadata,
-            gameDirectory = game,
-            runtimeHome = temporaryFolder.newFolder("java"),
-            playerName = "NexorTester"
-        )
-
-        assertEquals(listOf("--username", "Nexor Tester", "--version", versionId), plan.gameArguments)
-        assertEquals(8, plan.javaMajor)
-        assertTrue(plan.classpath.contains(oldLwjgl))
-        assertEquals(1, plan.skippedLibraries)
-        assertTrue(plan.missingLibraries.isEmpty())
-    }
-
-    @Test
-    fun usesPerLoaderInstanceDirectoryForGameDirectoryPlaceholder() {
-        val game = temporaryFolder.newFolder("game")
-        val versionId = "fabric-loader-0.16.10-1.20.1"
-        val versionDirectory = File(File(game, "versions"), versionId).apply { mkdirs() }
-        File(versionDirectory, "$versionId.jar").writeText("client")
-        val instance = File(game, "profiles/1.20.1/fabric")
-        val metadata = JSONObject(
-            """
-            {
-              "javaVersion":{"majorVersion":17},
-              "mainClass":"net.fabricmc.loader.impl.launch.knot.KnotClient",
-              "arguments":{
-                "jvm":["-Xmx2G"],
-                "game":["--gameDir","${'$'}{game_directory}"]
-              }
-            }
-            """.trimIndent()
-        )
-
-        val plan = MinecraftLaunchPlanBuilder.build(
-            versionId = versionId,
-            metadata = metadata,
-            gameDirectory = game,
-            runtimeHome = temporaryFolder.newFolder("java"),
-            instanceDirectory = instance
-        )
-
-        assertEquals(instance.canonicalPath, plan.gameArguments[1])
-        assertTrue(plan.isMetadataComplete)
-    }
-
-}
-}{game_assets} --tweakClass net.minecraft.launchwrapper.AlphaVanillaTweaker"
+              "minecraftArguments":"${'$'}{auth_player_name} ${'$'}{auth_session} --gameDir ${'$'}{game_directory} --assetsDir ${'$'}{game_assets} --tweakClass net.minecraft.launchwrapper.AlphaVanillaTweaker"
             }
             """.trimIndent()
         )
@@ -532,80 +240,7 @@ class MinecraftLaunchPlanBuilderTest {
         assertEquals(
             listOf(
                 "Nexor",
-                "${'
-        val game = temporaryFolder.newFolder("game")
-        val versionId = "1.12.2"
-        val versionDirectory = File(File(game, "versions"), versionId).apply { mkdirs() }
-        File(versionDirectory, "$versionId.jar").writeText("client")
-        val oldLwjgl = File(
-            game,
-            "libraries/org/lwjgl/lwjgl/lwjgl/2.9.4/lwjgl-2.9.4.jar"
-        ).apply {
-            parentFile?.mkdirs()
-            writeText("lwjgl2")
-        }
-        val metadata = JSONObject(
-            """
-            {
-              "mainClass":"net.minecraft.client.main.Main",
-              "libraries":[
-                {"name":"org.lwjgl.lwjgl:lwjgl:2.9.4"},
-                {"name":"org.lwjgl.lwjgl:lwjgl-platform:2.9.4:windows-natives"}
-              ],
-              "minecraftArguments":"--username \"Nexor Tester\" --version ${'$'}{version_name}"
-            }
-            """.trimIndent()
-        )
-
-        val plan = MinecraftLaunchPlanBuilder.build(
-            versionId = versionId,
-            metadata = metadata,
-            gameDirectory = game,
-            runtimeHome = temporaryFolder.newFolder("java"),
-            playerName = "NexorTester"
-        )
-
-        assertEquals(listOf("--username", "Nexor Tester", "--version", versionId), plan.gameArguments)
-        assertEquals(8, plan.javaMajor)
-        assertTrue(plan.classpath.contains(oldLwjgl))
-        assertEquals(1, plan.skippedLibraries)
-        assertTrue(plan.missingLibraries.isEmpty())
-    }
-
-    @Test
-    fun usesPerLoaderInstanceDirectoryForGameDirectoryPlaceholder() {
-        val game = temporaryFolder.newFolder("game")
-        val versionId = "fabric-loader-0.16.10-1.20.1"
-        val versionDirectory = File(File(game, "versions"), versionId).apply { mkdirs() }
-        File(versionDirectory, "$versionId.jar").writeText("client")
-        val instance = File(game, "profiles/1.20.1/fabric")
-        val metadata = JSONObject(
-            """
-            {
-              "javaVersion":{"majorVersion":17},
-              "mainClass":"net.fabricmc.loader.impl.launch.knot.KnotClient",
-              "arguments":{
-                "jvm":["-Xmx2G"],
-                "game":["--gameDir","${'$'}{game_directory}"]
-              }
-            }
-            """.trimIndent()
-        )
-
-        val plan = MinecraftLaunchPlanBuilder.build(
-            versionId = versionId,
-            metadata = metadata,
-            gameDirectory = game,
-            runtimeHome = temporaryFolder.newFolder("java"),
-            instanceDirectory = instance
-        )
-
-        assertEquals(instance.canonicalPath, plan.gameArguments[1])
-        assertTrue(plan.isMetadataComplete)
-    }
-
-}
-}{auth_session}",
+                "${'$'}{auth_session}",
                 "--gameDir",
                 game.canonicalPath,
                 "--assetsDir",
@@ -623,7 +258,7 @@ class MinecraftLaunchPlanBuilderTest {
 
     @Test
     fun parsesLegacyQuotedGameArgumentsAndSkipsDesktopNativeClassifiers() {
-        val game = temporaryFolder.newFolder("game")
+        val game = temporaryFolder.newFolder("legacy-lwjgl-game")
         val versionId = "1.12.2"
         val versionDirectory = File(File(game, "versions"), versionId).apply { mkdirs() }
         File(versionDirectory, "$versionId.jar").writeText("client")
@@ -651,12 +286,13 @@ class MinecraftLaunchPlanBuilderTest {
             versionId = versionId,
             metadata = metadata,
             gameDirectory = game,
-            runtimeHome = temporaryFolder.newFolder("java"),
+            runtimeHome = temporaryFolder.newFolder("legacy-java"),
             playerName = "NexorTester"
         )
 
         assertEquals(listOf("--username", "Nexor Tester", "--version", versionId), plan.gameArguments)
         assertEquals(8, plan.javaMajor)
+        assertEquals(MinecraftWindowingBackend.LEGACY_LWJGL2, plan.windowingBackend)
         assertTrue(plan.classpath.contains(oldLwjgl))
         assertEquals(1, plan.skippedLibraries)
         assertTrue(plan.missingLibraries.isEmpty())
@@ -664,7 +300,7 @@ class MinecraftLaunchPlanBuilderTest {
 
     @Test
     fun usesPerLoaderInstanceDirectoryForGameDirectoryPlaceholder() {
-        val game = temporaryFolder.newFolder("game")
+        val game = temporaryFolder.newFolder("fabric-instance-game")
         val versionId = "fabric-loader-0.16.10-1.20.1"
         val versionDirectory = File(File(game, "versions"), versionId).apply { mkdirs() }
         File(versionDirectory, "$versionId.jar").writeText("client")
@@ -686,12 +322,11 @@ class MinecraftLaunchPlanBuilderTest {
             versionId = versionId,
             metadata = metadata,
             gameDirectory = game,
-            runtimeHome = temporaryFolder.newFolder("java"),
+            runtimeHome = temporaryFolder.newFolder("fabric-java"),
             instanceDirectory = instance
         )
 
         assertEquals(instance.canonicalPath, plan.gameArguments[1])
         assertTrue(plan.isMetadataComplete)
     }
-
 }
