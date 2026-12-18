@@ -21,6 +21,7 @@ private enum class RuntimeArchiveFormat { TAR_XZ, TAR_GZ }
 
 private data class RuntimeSpec(
     val major: Int,
+    val minAndroidApi: Int,
     val folder: String,
     val archiveUrl: String,
     val archiveSha256: String,
@@ -33,6 +34,7 @@ object JavaRuntimeManager {
     private val SPECS = mapOf(
         17 to RuntimeSpec(
             major = 17,
+            minAndroidApi = 26,
             folder = "java-17-termux-17.0.21-r3",
             archiveUrl = "https://github.com/GRU953/pocketforge-toolchain/releases/download/toolchain-2026.11.01.2/runtime-jdk17-arm64-17.0.21-1-r3.tar.gz",
             archiveSha256 = "6cf7746b95acc8ed486d258edb054d525b6a9926ca55f2be24a2e7f8f544e90f",
@@ -41,6 +43,7 @@ object JavaRuntimeManager {
         ),
         21 to RuntimeSpec(
             major = 21,
+            minAndroidApi = 29,
             folder = "java-21.0.12.8-nl1",
             archiveUrl = "https://github.com/Unxkki/nlauncher-jre-android/releases/download/jre21-21.0.12.8-nl1/jre21-android-arm64.tar.xz",
             archiveSha256 = "60f96068aa26f8d36241de8ff82b13484ee3a4c2033bda6aa1a0008fef7ff869",
@@ -81,8 +84,8 @@ object JavaRuntimeManager {
         onProgress: suspend (String) -> Unit
     ): File = withContext(Dispatchers.IO) {
         val runtimeSpec = spec(javaMajor)
-        check(Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            "Для этого runtime нужен Android 8 или новее"
+        check(Build.VERSION.SDK_INT >= runtimeSpec.minAndroidApi) {
+            "Для Java $javaMajor нужен Android API ${runtimeSpec.minAndroidApi} или новее"
         }
         check(Build.SUPPORTED_ABIS.any { it == "arm64-v8a" }) {
             "Этот Java-runtime пока собран только для ARM64"
