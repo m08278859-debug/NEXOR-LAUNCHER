@@ -27,9 +27,11 @@ Two Android ARM64 OpenJDK runtimes can now be installed on demand:
 - **Java 21** — a headless Android ARM64 runtime built from upstream OpenJDK
   21u with Android-specific patches. Its archive is also SHA-256 checked.
 
-Both runtimes can be started inside the app process through JNI and
-`JNI_CreateJavaVM`. The bridge preloads bundled Java 17 shared-library
-dependencies before opening HotSpot.
+The JNI diagnostics validate the Android-native HotSpot library with `dlopen`
+and check that `JNI_CreateJavaVM` is exported. They preload bundled Java 17
+shared-library dependencies but deliberately do **not** create a JVM. This
+keeps the process available for a future real game launch, when the complete
+Minecraft classpath and VM options must be supplied together at VM creation.
 
 The app also has an Android EGL / OpenGL ES 3 diagnostics page. It creates an
 Android graphics context and renders a test triangle, reporting the GPU,
@@ -38,9 +40,10 @@ active EGL context, tracks surface dimensions, and accepts touch/key events in
 a bounded queue. The diagnostics page drains that queue and displays the most
 recent event so the Android input path can be checked independently.
 
-**Minecraft still does not launch yet.** The JNI probe is implemented but
-needs real-device validation with both runtime archives; the GLES page checks
-Android graphics independently. Only one HotSpot VM can be active in the
+**Minecraft still does not launch yet.** The native HotSpot validation path is implemented but
+needs real-device validation with both runtime archives; it only checks the
+native library and JNI entry point, not an actual JVM startup. The GLES page
+checks Android graphics independently. Only one HotSpot VM can be active in the
 current app process; switching between Java 17 and 21 after starting a VM
 requires restarting the app. The Android surface and input queue are not yet
 connected to Minecraft's LWJGL/GLFW interfaces. The prepared classpath and
