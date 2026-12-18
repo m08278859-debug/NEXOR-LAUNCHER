@@ -176,7 +176,7 @@ object ModrinthApi {
         val address = "$API/search?facets=${encode(facets.toString())}&limit=20&index=relevance$queryPart"
         val response = JSONObject(getText(address))
         val hits = response.optJSONArray("hits") ?: JSONArray()
-        buildList {
+        return buildList {
             for (index in 0 until hits.length()) {
                 val hit = hits.optJSONObject(index) ?: continue
                 val id = hit.optString("project_id")
