@@ -115,11 +115,6 @@ void preloadRuntimeDependencies(const std::string& directory) {
     }
 }
 
-std::string eglHandleText(uintptr_t handle) {
-    std::ostringstream stream;
-    stream << "0x" << std::hex << handle;
-    return stream.str();
-
 std::vector<std::string> fromJavaArray(JNIEnv* env, jobjectArray values) {
     std::vector<std::string> result;
     if (values == nullptr) return result;
@@ -160,6 +155,11 @@ std::string throwableText(JNIEnv* env) {
     env->DeleteLocalRef(throwable);
     return result;
 }
+
+std::string eglHandleText(uintptr_t handle) {
+    std::ostringstream stream;
+    stream << "0x" << std::hex << handle;
+    return stream.str();
 }
 }
 
