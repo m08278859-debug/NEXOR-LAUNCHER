@@ -2,12 +2,22 @@
 
 An independent Android launcher project for Minecraft Java Edition.
 
-## Current status: Alpha 0.4 — dual Android Java runtimes
+## Current status: Alpha 0.5 — metadata and asset preparation
 
 The app loads the official Mojang Java Edition version manifest and downloads
 the selected version metadata, client JAR, compatible ordinary libraries,
-asset index, and indexed asset objects. Downloads are stored in app-private
-storage and checked against official SHA-1 metadata where provided.
+asset index, indexed asset objects, and the client logging configuration.
+Inherited version metadata is resolved recursively (with cycle/depth checks):
+libraries are merged by Maven coordinate, game/JVM argument arrays are
+combined, and child metadata overrides inherited fields. The original Mojang
+JSON is kept intact; a separate effective JSON is written for diagnostics.
+Library OS/architecture/feature rules are evaluated for Linux ARM64.
+
+Legacy virtual-asset and `map_to_resources` aliases are prepared from the
+asset index. The installer indexes object hashes first to avoid repeatedly
+scanning the full index. Asset aliases use hard links when supported and fall
+back to file copies. Downloads remain in app-private storage and are checked
+against official SHA-1 metadata where provided.
 
 Two Android ARM64 OpenJDK runtimes can now be installed on demand:
 
@@ -21,20 +31,22 @@ Both runtimes can be started inside the app process through JNI and
 `JNI_CreateJavaVM`. The bridge preloads bundled Java 17 shared-library
 dependencies before opening HotSpot.
 
-The app also has an Android EGL / OpenGL ES 3 diagnostics page. It creates a
-real Android graphics context and renders a test triangle, reporting the GPU,
+The app also has an Android EGL / OpenGL ES 3 diagnostics page. It creates an
+Android graphics context and renders a test triangle, reporting the GPU,
 GL/GLSL version and maximum texture size. The native JNI bridge captures the
 active EGL context, tracks surface dimensions, and accepts touch/key events in
-a bounded queue for the future window/input adapter.
+a bounded queue. The diagnostics page drains that queue and displays the most
+recent event so the Android input path can be checked independently.
 
-**Minecraft still does not launch yet.** The current JNI test proves only that
-the selected Java VM starts; the GLES page proves only that Android graphics
-work. Only one HotSpot VM can be active in the current app process; switching
-between Java 17 and 21 after starting a VM requires restarting the app. They are not yet connected to Minecraft's LWJGL/GLFW interfaces. A
-separate Android window/input/audio adapter and a desktop-OpenGL compatibility
-layer are still required, as well as a complete version metadata resolver,
-classpath/native-library preparation, and Microsoft/Xbox/Minecraft
-authentication.
+**Minecraft still does not launch yet.** The JNI probe is implemented but
+needs real-device validation with both runtime archives; the GLES page checks
+Android graphics independently. Only one HotSpot VM can be active in the
+current app process; switching between Java 17 and 21 after starting a VM
+requires restarting the app. The Android surface and input queue are not yet
+connected to Minecraft's LWJGL/GLFW interfaces. A compatible window/context
+adapter, desktop-OpenGL compatibility layer, native-library preparation,
+classpath and launch-argument builder, and Microsoft/Xbox/Minecraft
+authentication are still required.
 
 Java 17 is intended for Minecraft releases whose metadata requests Java 17
 (including Minecraft 1.20.1). Java 21 is intended for releases whose metadata
@@ -43,16 +55,15 @@ runnable until its exact metadata and launch path have been validated.
 
 ## Next engine milestones
 
-1. Read each selected version's official `javaVersion.majorVersion` and
-   select only the matching installed runtime.
-2. Resolve inherited version metadata, game/JVM arguments, classpath, logging
-   configuration, asset indexes, and native classifiers.
-3. Build the Android graphics/window/input/audio integration without
-   including a PojavLauncher app, launcher library, or launcher source.
-4. Add Microsoft/Xbox/Minecraft sign-in without collecting or storing account
+1. Build the classpath, launch arguments, logging paths and Android-native
+   dependency plan from the resolved metadata.
+2. Implement the Android window/context adapter expected by the chosen
+   LWJGL-compatible layer, including lifecycle, input and audio.
+3. Add Microsoft/Xbox/Minecraft sign-in without collecting or storing account
    passwords.
-5. Verify an unmodified vanilla release on a real ARM64 Android device before
-   enabling its Play button; add Fabric/Forge/NeoForge only afterwards.
+4. Validate Java 17/21 and the graphics/input path on physical ARM64 devices.
+5. Launch and test an unmodified vanilla release before enabling its Play
+   button; add Fabric/Forge/NeoForge only afterwards.
 
 ## Design rules
 
