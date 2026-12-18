@@ -14,7 +14,7 @@ import kotlin.math.abs
 internal class AndroidGameInputAdapter(
     private val keySink: (keyCode: Int, action: Int) -> Unit,
     private val touchSink: (action: Int, x: Float, y: Float, pointerId: Int) -> Unit,
-    private val mouseMoveSink: (deltaX: Float, deltaY: Float) -> Unit,
+    private val mouseMoveSink: (deltaX: Float, deltaY: Float, cursorX: Float, cursorY: Float) -> Unit,
     private val mouseButtonSink: (button: Int, action: Int, x: Float, y: Float) -> Unit,
     private val scrollSink: (horizontal: Float, vertical: Float) -> Unit,
     sensitivity: Float = 1f
@@ -71,7 +71,7 @@ internal class AndroidGameInputAdapter(
                         abs(y - primaryPointerStartY) > TAP_SLOP_PX) {
                         primaryPointerMoved = true
                     }
-                    if (dx != 0f || dy != 0f) mouseMoveSink(dx, dy)
+                    if (dx != 0f || dy != 0f) mouseMoveSink(dx, dy, x, y)
                     lastMouseX = x
                     lastMouseY = y
                 }
