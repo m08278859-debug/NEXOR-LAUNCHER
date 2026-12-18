@@ -91,15 +91,30 @@ internal class AndroidLwjgl3SurfaceHost(
         surfaceView.preserveEGLContextOnPause = true
         surfaceView.setRenderer(object : GLSurfaceView.Renderer {
             override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
-                eglHandles = runCatching { JavaRuntimeBridge.currentEglHandles() }
-                    .getOrDefault(longArrayOf())
+                eglHandles = runCatching {
+                    val state = AndroidEglNativeAdapter.captureCurrentSurface()
+                    longArrayOf(
+                        state.display,
+                        state.context,
+                        state.drawSurface,
+                        state.width.toLong(),
+                        state.height.toLong()
+                    )
+                }.getOrDefault(longArrayOf())
                 renderer.onSurfaceCreated(gl, config)
             }
 
             override fun onSurfaceChanged(gl: GL10?, width: Int, height: Int) {
                 runCatching {
                     JavaRuntimeBridge.updateGraphicsSurfaceSize(width, height)
-                    eglHandles = JavaRuntimeBridge.currentEglHandles()
+                    val state = AndroidEglNativeAdapter.captureCurrentSurface()
+                    eglHandles = longArrayOf(
+                        state.display,
+                        state.context,
+                        state.drawSurface,
+                        width.toLong(),
+                        height.toLong()
+                    )
                 }
                 renderer.onSurfaceChanged(gl, width, height)
             }
