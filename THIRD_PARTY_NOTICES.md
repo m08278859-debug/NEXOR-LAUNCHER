@@ -5,10 +5,11 @@
 NEXOR Launcher can download this runtime on demand. It is not bundled into the
 launcher APK.
 
-- Project: https://github.com/AngelAuraMC/angelauramc-openjdk-build
-- Pinned release: https://github.com/AngelAuraMC/angelauramc-openjdk-build/releases/tag/download_jre8
-- Runtime asset: jre8-android-arm64.tar.xz
-- SHA-256: 9a59124d9791957d55c68be664ab76831f336cf2e1e1cd4414220c6fdbf0e06d
+- Project: https://github.com/Project-crafting/openjdk-android-hostcraft
+- Pinned release: https://github.com/Project-crafting/openjdk-android-hostcraft/releases/tag/openjdk-2026.11.01-0456
+- Runtime asset: jre-8-aarch64.tar.xz
+- SHA-256: 2e426aa2e4e6cf245903e8c70719c9f74152affa994ff6c0eac8cbf1136750e7
+- Upstream source: openjdk/jdk8u.
 - License: OpenJDK is distributed under GNU GPL version 2 with the Classpath
   Exception; bundled third-party notices remain part of the archive.
 
@@ -17,10 +18,11 @@ launcher APK.
 NEXOR Launcher can download this runtime on demand. It is not bundled into the
 launcher APK.
 
-- Project: https://github.com/AngelAuraMC/angelauramc-openjdk-build
-- Pinned release: https://github.com/AngelAuraMC/angelauramc-openjdk-build/releases/tag/download_jre25
-- Runtime asset: jre25-android-arm64.tar.xz
-- SHA-256: d3eb7afe2240c26728a1bb440502c5f18ac3883e932d202dd7f0c9bcbbce4c37
+- Project: https://github.com/Project-crafting/openjdk-android-hostcraft
+- Pinned release: https://github.com/Project-crafting/openjdk-android-hostcraft/releases/tag/openjdk-2026.11.01-0456
+- Runtime asset: jre-25-aarch64.tar.xz
+- SHA-256: 4e423dc5054e4afc7ef3fe4c64dedad78935361fecdebeef647b4ef8bbd88593
+- Upstream source: openjdk/jdk25u.
 - License: OpenJDK is distributed under GNU GPL version 2 with the Classpath
   Exception; bundled third-party notices remain part of the archive.
 
@@ -58,6 +60,11 @@ launcher APK.
 
 The launcher uses only the separately distributed OpenJDK runtime archive.
 It does not include Pocketforge application code or PojavLauncher code.
+
+The HostCraft JRE archives are standalone OpenJDK distributions. Their
+published Android-port patch provenance is documented in the publisher's
+repository. NEXOR does not include the HostCraft or PojavLauncher application,
+launcher libraries, or launcher code.
 
 ## Apache Commons Compress and XZ for Java
 
