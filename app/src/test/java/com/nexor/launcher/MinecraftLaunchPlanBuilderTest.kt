@@ -124,7 +124,7 @@ class MinecraftLaunchPlanBuilderTest {
     }
 
     @Test
-    fun expandsMinecraftIdentityArgumentsUsingOfflineProfileOnly() {
+    fun fillsLocalNicknameAndUuidButDoesNotFabricateAnAccountToken() {
         val game = temporaryFolder.newFolder("offline-game")
         val versionId = "1.20.1"
         val versionDirectory = File(File(game, "versions"), versionId).apply { mkdirs() }
@@ -136,7 +136,7 @@ class MinecraftLaunchPlanBuilderTest {
               "arguments":{
                 "jvm":["-Xmx1G"],
                 "game":["--username","${'$'}{auth_player_name}","--uuid","${'$'}{auth_uuid}",
-                  "--accessToken","${'$'}{auth_access_token}","--userType","${'$'}{user_type}"]
+                  "--accessToken","${'$'}{auth_access_token}"]
               }
             }
             """.trimIndent()
@@ -153,12 +153,12 @@ class MinecraftLaunchPlanBuilderTest {
             listOf(
                 "--username", "NexorTester",
                 "--uuid", OfflinePlayerProfile.uuidWithoutDashes("NexorTester"),
-                "--accessToken", "0",
-                "--userType", "legacy"
+                "--accessToken", "${'$'}{auth_access_token}"
             ),
             plan.gameArguments
         )
-        assertTrue(plan.isMetadataComplete)
+        assertTrue(plan.unresolvedPlaceholders.contains("auth_access_token"))
+        assertFalse(plan.isMetadataComplete)
     }
 
     @Test
