@@ -32,6 +32,15 @@ private data class RuntimeSpec(
 /** Installs Android ARM64 OpenJDK runtimes on demand. */
 object JavaRuntimeManager {
     private val SPECS = mapOf(
+        8 to RuntimeSpec(
+            major = 8,
+            minAndroidApi = 26,
+            folder = "java-8-amethyst-arm64",
+            archiveUrl = "https://github.com/AngelAuraMC/angelauramc-openjdk-build/releases/download/download_jre8/jre8-android-arm64.tar.xz",
+            archiveSha256 = "9a59124d9791957d55c68be664ab76831f336cf2e1e1cd4414220c6fdbf0e06d",
+            archiveFileName = "jre8-android-arm64.tar.xz",
+            format = RuntimeArchiveFormat.TAR_XZ
+        ),
         17 to RuntimeSpec(
             major = 17,
             minAndroidApi = 26,
@@ -49,6 +58,15 @@ object JavaRuntimeManager {
             archiveSha256 = "60f96068aa26f8d36241de8ff82b13484ee3a4c2033bda6aa1a0008fef7ff869",
             archiveFileName = "jre21-android-arm64.tar.xz",
             format = RuntimeArchiveFormat.TAR_XZ
+        ),
+        25 to RuntimeSpec(
+            major = 25,
+            minAndroidApi = 26,
+            folder = "java-25-amethyst-arm64",
+            archiveUrl = "https://github.com/AngelAuraMC/angelauramc-openjdk-build/releases/download/download_jre25/jre25-android-arm64.tar.xz",
+            archiveSha256 = "d3eb7afe2240c26728a1bb440502c5f18ac3883e932d202dd7f0c9bcbbce4c37",
+            archiveFileName = "jre25-android-arm64.tar.xz",
+            format = RuntimeArchiveFormat.TAR_XZ
         )
     )
 
@@ -58,11 +76,28 @@ object JavaRuntimeManager {
     private fun spec(major: Int): RuntimeSpec =
         SPECS[major] ?: throw IllegalArgumentException("Java $major пока не поддерживается")
 
-    private fun versionMatches(releaseText: String, major: Int): Boolean {
+    internal fun javaMajorFromRelease(releaseText: String): Int? {
         val versionLine = releaseText.lineSequence()
-            .firstOrNull { it.startsWith("JAVA_VERSION=") } ?: return false
+            .firstOrNull { it.startsWith("JAVA_VERSION=") } ?: return null
         val version = versionLine.substringAfter("=").trim().trim('"')
-        return version.startsWith(major.toString() + ".")
+        val normalized = if (version.startsWith("1.")) version.removePrefix("1.") else version
+        return Regex("""^(\\d+)""").find(normalized)?.groupValues?.get(1)?.toIntOrNull()
+    }
+
+    private fun versionMatches(releaseText: String, major: Int): Boolean =
+        javaMajorFromRelease(releaseText) == major
+
+    /**
+     * Maps Mojang's requested Java major to the recommended Android runtime.
+     * Java 17 is a compatible newer runtime for Minecraft releases requiring Java 16.
+     * Early releases that predate javaVersion metadata are treated as Java 8.
+     */
+    fun runtimeMajorFor(requiredJavaMajor: Int): Int? = when (requiredJavaMajor) {
+        in 1..8 -> 8
+        in 9..17 -> 17
+        in 21..24 -> 21
+        25 -> 25
+        else -> null
     }
 
     fun supportedMajors(): List<Int> = SPECS.keys.sorted()
@@ -132,9 +167,9 @@ object JavaRuntimeManager {
                 "Не удалось установить Java в каталог приложения"
             }
 
-            // The Termux Java 17 bundle also carries shared-library dependencies
-            // outside the JDK tree. Copy them into an app-private directory so
-            // JNI can preload them before opening libjvm.so.
+            // Some Android runtime bundles carry shared-library dependencies
+            // outside the JDK tree. Copy them into app-private storage so JNI can
+            // preload those dependencies before opening libjvm.so.
             val dependencyRoot = File(destination, "lib/nexor-deps")
             val externalLibraries = staging.walkTopDown().filter { file ->
                 file.isFile && file.name.endsWith(".so") &&
