@@ -19,13 +19,18 @@ scanning the full index. Asset aliases use hard links when supported and fall
 back to file copies. Downloads remain in app-private storage and are checked
 against official SHA-1 metadata where provided.
 
-Two Android ARM64 OpenJDK runtimes can now be installed on demand:
+Four Android ARM64 OpenJDK runtimes can now be installed on demand:
 
+- **Java 8** — Android ARM64 runtime for old releases whose metadata has no
+  `javaVersion` field and for versions requesting Java 8. The archive is
+  pinned by SHA-256 and checked before extraction.
 - **Java 17** — repackaged from the unmodified Termux OpenJDK 17 package,
   together with its required Android shared libraries. The archive is checked
   against a pinned SHA-256 before extraction.
 - **Java 21** — a headless Android ARM64 runtime built from upstream OpenJDK
   21u with Android-specific patches. Its archive is also SHA-256 checked.
+- **Java 25** — Android ARM64 runtime for Minecraft releases whose metadata
+  requests Java 25, including 26.1. The archive is pinned by SHA-256.
 
 The JNI diagnostics validate the Android-native HotSpot library with `dlopen`
 and check that `JNI_CreateJavaVM` is exported. The new embedded-JVM invocation
@@ -52,14 +57,17 @@ desktop-OpenGL compatibility backend is not installed. NEXOR does not collect
 Microsoft/Xbox credentials and does not fabricate access tokens: the locally
 saved nickname is not an authenticated Minecraft session, and the official
 client still requires a valid authorized session. Only one HotSpot VM can be
-active in the app process; switching Java 17/21 after VM creation requires
+active in the app process; switching Java runtimes after VM creation requires
 restarting the app. These missing pieces prevent an honest claim of Minecraft
 launch.
 
-Java 17 is intended for Minecraft releases whose metadata requests Java 17
-(including Minecraft 1.20.1). Java 21 is intended for releases whose metadata
-requests Java 21 (including Minecraft 1.20.5+). Do not assume a version is
-runnable until its exact metadata and launch path have been validated.
+Runtime selection follows each version's `javaVersion.majorVersion` metadata.
+Old releases without that field default to Java 8; Java 16 requirements use
+the newer Java 17 runtime; Java 17, 21 and 25 requirements select their
+matching runtimes. This covers the historical Java requirement boundaries
+through current Java 25 releases, but does not make every version playable:
+each exact version still needs a compatible Android graphics/audio backend,
+and its metadata and game launch must be validated.
 
 
 
@@ -69,7 +77,7 @@ rejects unresolved arguments or missing Android native libraries. The
 `EmbeddedJvmInvocationBuilder` converts command-line classpath options to the
 JNI-compatible `-Djava.class.path` option, and the JNI bridge now has a guarded
 `JNI_CreateJavaVM` + `main(String[])` invocation path. Unit tests cover
-classpath conversion, argument order, local nickname/UUID expansion, explicit
+classpath conversion, argument order, local nickname/UUID expansion, Java 8/17/21/25 mapping, explicit
 account-token requirement, Fabric metadata, missing GLFW and unresolved unknown
 placeholders. The invocation path is not yet device-tested
 and cannot launch the game until the Android graphics/audio backend is complete.
