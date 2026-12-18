@@ -57,9 +57,10 @@ internal object MinecraftLaunchConfigurationBuilder {
 
         val root = gameRoot.canonicalFile
         val javaHome = runtimeHome.canonicalFile
-        val jvmLibrary = File(javaHome, "lib/server/libjvm.so")
-        check(javaHome.isDirectory && jvmLibrary.isFile) {
-            "HotSpot libjvm.so не найдена в выбранном Java runtime"
+        val jvmLibrary = JavaRuntimeManager.hotspotLibrary(javaHome)
+            ?: throw IllegalStateException("HotSpot libjvm.so не найдена в выбранном Java runtime")
+        check(javaHome.isDirectory) {
+            "Выбранный Java runtime не найден"
         }
         AndroidElfVerifier.requireArm64SharedLibrary(jvmLibrary)
         val releaseFile = File(javaHome, "release")
