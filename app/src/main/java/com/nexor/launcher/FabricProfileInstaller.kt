@@ -239,7 +239,7 @@ object FabricProfileInstaller {
             readTimeout = 60_000
             requestMethod = "GET"
             instanceFollowRedirects = true
-            setRequestProperty("User-Agent", "NEXOR-Launcher/0.7.0 (Android)")
+            setRequestProperty("User-Agent", "NEXOR-Launcher/0.8.0 (Android)")
         }
         try {
             val status = connection.responseCode
@@ -314,7 +314,7 @@ object FabricProfileInstaller {
             readTimeout = 30_000
             requestMethod = "GET"
             instanceFollowRedirects = true
-            setRequestProperty("User-Agent", "NEXOR-Launcher/0.7.0 (Android)")
+            setRequestProperty("User-Agent", "NEXOR-Launcher/0.8.0 (Android)")
             setRequestProperty("Accept", "application/json")
         }
         try {
