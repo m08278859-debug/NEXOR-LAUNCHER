@@ -26,7 +26,7 @@ data class InstallResult(
     val virtualizedAssets: Int = 0
 )
 
-private data class LibraryArtifact(val url: String, val path: String, val sha1: String?)
+internal data class LibraryArtifact(val url: String, val path: String, val sha1: String?)
 
 class MinecraftInstaller {
     suspend fun install(
@@ -211,18 +211,29 @@ class MinecraftInstaller {
     private fun isAllowedOnLinuxArm64(rules: JSONArray?): Boolean =
         MojangRuleEvaluator.isAllowed(rules)
 
-    private fun legacyArtifact(library: JSONObject): LibraryArtifact? {
-        val parts = library.optString("name").split(':')
-        if (parts.size < 3) return null
-        val groupPath = parts[0].replace('.', '/')
+    internal fun legacyArtifact(library: JSONObject): LibraryArtifact? {
+        val coordinateAndExtension = library.optString("name").split('@', limit = 2)
+        val parts = coordinateAndExtension[0].split(':')
+        if (parts.size !in 3..4) return null
+
+        val group = parts[0]
         val artifact = parts[1]
         val version = parts[2]
-        val classifierValue = parts.getOrNull(3)
-        if (classifierValue?.startsWith("natives") == true) return null
-        val classifier = classifierValue?.let { "-$it" } ?: ""
-        val fileName = "$artifact-$version$classifier.jar"
+        val classifierValue = parts.getOrNull(3).orEmpty()
+        if (classifierValue.startsWith("natives")) return null
+        val extension = coordinateAndExtension.getOrNull(1)
+            ?.takeIf { it.isNotBlank() } ?: "jar"
+        if (!extension.matches(Regex("[A-Za-z0-9]{1,10}"))) return null
+        if (listOf(group, artifact, version, classifierValue).any {
+                it.isBlank() || it.contains("..") || it.contains('/') || it.contains('\\')
+            }) return null
+
+        val groupPath = group.replace('.', '/')
+        val classifier = if (classifierValue.isBlank()) "" else "-$classifierValue"
+        val fileName = "$artifact-$version$classifier.$extension"
         val relativePath = "$groupPath/$artifact/$version/$fileName"
-        val base = library.optString("url", "https://libraries.minecraft.net/")
+        val base = library.optString("url").takeIf { it.isNotBlank() }
+            ?: "https://libraries.minecraft.net/"
         val address = base.trimEnd('/') + "/" + relativePath
         if (!address.startsWith("https://")) return null
         return LibraryArtifact(address, relativePath, null)
