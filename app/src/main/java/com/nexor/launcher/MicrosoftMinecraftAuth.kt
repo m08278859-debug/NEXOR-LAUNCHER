@@ -211,6 +211,7 @@ internal class MicrosoftMinecraftAuth(context: Context) {
         check(xstsToken.isNotBlank()) { "Xbox XSTS не выдал токен." }
         val xuid = xsts.body.optJSONObject("DisplayClaims")
             ?.optJSONArray("xui")?.optJSONObject(0)?.optString("xid").orEmpty()
+        check(xuid.isNotBlank()) { "Xbox XSTS не вернул XUID аккаунта." }
 
         val minecraftLogin = postJson(
             MINECRAFT_LOGIN_URL,
