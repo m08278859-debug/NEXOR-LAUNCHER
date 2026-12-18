@@ -10,7 +10,6 @@ import java.net.URL
 import java.net.URLEncoder
 import java.security.MessageDigest
 import java.util.Locale
-import java.util.zip.ZipFile
 
 data class QuiltInstallResult(
     val minecraftVersion: String,
@@ -186,7 +185,12 @@ object QuiltProfileInstaller {
             ?: mavenPath(coordinate)
             ?: return null
         val safePath = runCatching { safeRelativePath(path) }.getOrNull() ?: return null
-        val base = library.optString("url").ifBlank { "https://maven.quiltmc.org/repository/release/" }
+        val defaultBase = when {
+            coordinate.startsWith("com.mojang:") -> "https://libraries.minecraft.net/"
+            coordinate.startsWith("net.fabricmc:") -> "https://maven.fabricmc.net/"
+            else -> "https://maven.quiltmc.org/repository/release/"
+        }
+        val base = library.optString("url").ifBlank { defaultBase }
         val uri = URL(base.trimEnd('/') + "/" + safePath)
         require(uri.protocol == "https" && uri.host in allowedMavenHosts) {
             "Maven-репозиторий Quilt не входит в список разрешённых"
