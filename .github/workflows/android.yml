@@ -29,7 +29,21 @@ jobs:
           test -n "$SDKMANAGER"
           echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
           echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
-          "$SDKMANAGER" --sdk_root="$SDK_ROOT" --install "ndk;28.2.13676358" "cmake;3.22.1"
+          NDK_DIR="$SDK_ROOT/ndk/28.2.13676358"
+          CMAKE_BIN="$SDK_ROOT/cmake/3.22.1/bin/cmake"
+          for attempt in 1 2 3; do
+            echo "Installing Android NDK and CMake (attempt $attempt/3)"
+            if "$SDKMANAGER" --sdk_root="$SDK_ROOT" --install "ndk;28.2.13676358" "cmake;3.22.1" \
+              && test -x "$NDK_DIR/toolchains/llvm/prebuilt/linux-x86_64/bin/clang" \
+              && test -x "$CMAKE_BIN"; then
+              echo "Android NDK and CMake verified."
+              exit 0
+            fi
+            echo "SDK package install was incomplete; clearing partial archives before retry."
+            rm -rf "$NDK_DIR" "$SDK_ROOT/.temp"
+          done
+          echo "Android NDK installation failed after three attempts." >&2
+          exit 1
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
