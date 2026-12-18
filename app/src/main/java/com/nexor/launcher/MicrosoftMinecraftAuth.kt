@@ -277,7 +277,14 @@ internal class MicrosoftMinecraftAuth(context: Context) {
 
     private data class HttpJson(val status: Int, val body: JSONObject) {
         fun requireSuccess(message: String): JSONObject {
-            if (status !in 200..299) throw httpError(this, message)
+            if (status !in 200..299) {
+                val detail = body.optString("error").ifBlank {
+                    body.optString("errorMessage")
+                }.take(160)
+                throw IllegalStateException(
+                    "$message (HTTP $status${if (detail.isNotBlank()) ": $detail" else ""})."
+                )
+            }
             return body
         }
     }
