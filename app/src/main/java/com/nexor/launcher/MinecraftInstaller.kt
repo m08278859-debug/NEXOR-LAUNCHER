@@ -207,55 +207,8 @@ class MinecraftInstaller {
         )
     }
 
-    private fun isAllowedOnLinuxArm64(rules: JSONArray?): Boolean {
-        if (rules == null) return true
-
-        val osVersion = System.getProperty("os.version").orEmpty()
-        val featureContext = mapOf(
-            "is_demo_user" to false,
-            "has_custom_resolution" to false
-        )
-        var allowed = false
-
-        for (index in 0 until rules.length()) {
-            val rule = rules.optJSONObject(index) ?: continue
-            val os = rule.optJSONObject("os")
-            val osName = os?.optString("name")?.takeIf { it.isNotBlank() }
-            val archPattern = os?.optString("arch")?.takeIf { it.isNotBlank() }
-            val versionPattern = os?.optString("version")?.takeIf { it.isNotBlank() }
-
-            val osMatches = osName == null || osName == "linux"
-            val archMatches = archPattern == null || runCatching {
-                Regex(archPattern).matches("aarch64") || Regex(archPattern).matches("arm64")
-            }.getOrDefault(false)
-            val versionMatches = versionPattern == null || runCatching {
-                Regex(versionPattern).matches(osVersion)
-            }.getOrDefault(false)
-
-            var featuresMatch = true
-            val features = rule.optJSONObject("features")
-            if (features != null) {
-                val featureKeys = features.keys()
-                while (featureKeys.hasNext()) {
-                    val key = featureKeys.next()
-                    val expected = features.optBoolean(key, false)
-                    val actual = featureContext[key] ?: false
-                    if (expected != actual) {
-                        featuresMatch = false
-                        break
-                    }
-                }
-            }
-
-            if (osMatches && archMatches && versionMatches && featuresMatch) {
-                when (rule.optString("action")) {
-                    "allow" -> allowed = true
-                    "disallow" -> allowed = false
-                }
-            }
-        }
-        return allowed
-    }
+    private fun isAllowedOnLinuxArm64(rules: JSONArray?): Boolean =
+        MojangRuleEvaluator.isAllowed(rules)
 
     private fun legacyArtifact(library: JSONObject): LibraryArtifact? {
         val parts = library.optString("name").split(':')
