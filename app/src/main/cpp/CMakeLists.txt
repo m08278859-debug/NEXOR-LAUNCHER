@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.22.1)
 project(nexor_jvmbridge LANGUAGES CXX)
 
-add_library(nexor_jvmbridge SHARED jvm_bridge.cpp)
+add_library(nexor_jvmbridge SHARED jvm_bridge.cpp android_egl_bridge.cpp)
 target_compile_features(nexor_jvmbridge PRIVATE cxx_std_17)
 
 find_library(log-lib log)
