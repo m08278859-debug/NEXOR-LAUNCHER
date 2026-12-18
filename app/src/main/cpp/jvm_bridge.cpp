@@ -141,6 +141,7 @@ std::string throwableText(JNIEnv* env) {
     jmethodID toString = throwableClass == nullptr
             ? nullptr
             : env->GetMethodID(throwableClass, "toString", "()Ljava/lang/String;");
+    if (env->ExceptionCheck()) env->ExceptionClear();
     std::string result = "Java exception";
     if (toString != nullptr) {
         auto text = static_cast<jstring>(env->CallObjectMethod(throwable, toString));
@@ -376,7 +377,9 @@ Java_com_nexor_launcher_JavaRuntimeBridge_startMinecraft(
     gJavaVm = vm;
     guard.unlock();
 
-    jclass mainClassObject = gameEnv->FindClass(mainClass.c_str());
+    std::string jniMainClass = mainClass;
+    std::replace(jniMainClass.begin(), jniMainClass.end(), '.', '/');
+    jclass mainClassObject = gameEnv->FindClass(jniMainClass.c_str());
     if (mainClassObject == nullptr || gameEnv->ExceptionCheck()) {
         const std::string error = throwableText(gameEnv);
         return makeResult(env, "ERROR: cannot load game main class " + mainClass + ": " + error);
