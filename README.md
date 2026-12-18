@@ -2,33 +2,50 @@
 
 An independent Android launcher project for Minecraft Java Edition.
 
-## Current status: Alpha 0.3 — Android Java 21 runtime integration
+## Current status: Alpha 0.4 — dual Android Java runtimes
 
 The app loads the official Mojang Java Edition version manifest and downloads
 the selected version metadata, client JAR, compatible ordinary libraries,
 asset index, and indexed asset objects. Downloads are stored in app-private
 storage and checked against official SHA-1 metadata where provided.
 
-The app can now install a pinned OpenJDK 21 Android ARM64 runtime on demand.
-The runtime archive is downloaded over HTTPS, checked against a pinned SHA-256,
-safely extracted into app-private storage, and its embedded HotSpot VM is
-probed through a small JNI bridge using JNI_CreateJavaVM.
+Two Android ARM64 OpenJDK runtimes can now be installed on demand:
 
-**Minecraft still does not launch yet.** The current runtime milestone is only
-a Java VM startup test. The JRE is headless; an Android-compatible LWJGL /
-graphics / window / input / audio bridge is still required, along with the
-version-specific launch argument resolver and Microsoft/Xbox/Minecraft
-authentication. The Java 21 runtime is intended for Minecraft versions that
-require Java 21 (for example 1.20.5+); Minecraft 1.20.1 needs Java 17 and is
-not marked runnable by this milestone.
+- **Java 17** — repackaged from the unmodified Termux OpenJDK 17 package,
+  together with its required Android shared libraries. The archive is checked
+  against a pinned SHA-256 before extraction.
+- **Java 21** — a headless Android ARM64 runtime built from upstream OpenJDK
+  21u with Android-specific patches. Its archive is also SHA-256 checked.
+
+Both runtimes can be started inside the app process through JNI and
+`JNI_CreateJavaVM`. The bridge preloads bundled Java 17 shared-library
+dependencies before opening HotSpot.
+
+The app also has an Android EGL / OpenGL ES 3 diagnostics page. It creates a
+real Android graphics context and renders a test triangle, reporting the GPU,
+GL/GLSL version and maximum texture size.
+
+**Minecraft still does not launch yet.** The current JNI test proves only that
+the selected Java VM starts; the GLES page proves only that Android graphics
+work. They are not yet connected to Minecraft's LWJGL/GLFW interfaces. A
+separate Android window/input/audio adapter and a desktop-OpenGL compatibility
+layer are still required, as well as a complete version metadata resolver,
+classpath/native-library preparation, and Microsoft/Xbox/Minecraft
+authentication.
+
+Java 17 is intended for Minecraft releases whose metadata requests Java 17
+(including Minecraft 1.20.1). Java 21 is intended for releases whose metadata
+requests Java 21 (including Minecraft 1.20.5+). Do not assume a version is
+runnable until its exact metadata and launch path have been validated.
 
 ## Next engine milestones
 
-1. Add and validate Java 17 and legacy Java 8 runtimes for older versions.
-2. Implement the Android graphics/window/input/audio integration without
-   adding a PojavLauncher app or launcher-code dependency.
-3. Resolve inherited version metadata, arguments, classpath, logging config,
-   assets, runtime selection, and per-profile game directories.
+1. Read each selected version's official `javaVersion.majorVersion` and
+   select only the matching installed runtime.
+2. Resolve inherited version metadata, game/JVM arguments, classpath, logging
+   configuration, asset indexes, and native classifiers.
+3. Build the Android graphics/window/input/audio integration without
+   including a PojavLauncher app, launcher library, or launcher source.
 4. Add Microsoft/Xbox/Minecraft sign-in without collecting or storing account
    passwords.
 5. Verify an unmodified vanilla release on a real ARM64 Android device before
@@ -36,10 +53,10 @@ not marked runnable by this milestone.
 
 ## Design rules
 
-- Native Android UI; no PojavLauncher app, launcher libraries, or launcher source.
-- Modular launch engine, separate from the UI.
-- Download proprietary game files only for players who are entitled to use them;
-  do not redistribute Minecraft assets.
+- Native Android UI; modular launch engine, separate from the UI.
+- No PojavLauncher app, launcher libraries, or launcher source code.
+- Download proprietary game files only for players who are entitled to use
+  them; do not redistribute Minecraft assets.
 - Verify official downloads and reject unsafe filesystem paths.
 - Do not claim a version is runnable until it passes launch and gameplay tests.
 
@@ -52,5 +69,5 @@ Open this repository in Android Studio (JDK 17, Android SDK 35, NDK
 
 Minecraft is a trademark of Mojang Studios/Microsoft. This project is
 independent and is not affiliated with or endorsed by Mojang or Microsoft.
-The optional OpenJDK runtime is separately licensed; see
+The optional OpenJDK runtimes are separately licensed; see
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
