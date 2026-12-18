@@ -78,6 +78,10 @@ object JavaRuntimeManager {
         val release = File(home, "release")
         val vm = File(home, "lib/server/libjvm.so")
         if (!release.isFile || !vm.isFile) return false
+        val arm64HotSpot = runCatching {
+            AndroidElfVerifier.requireArm64SharedLibrary(vm)
+        }.isSuccess
+        if (!arm64HotSpot) return false
         val version = runCatching { release.readText() }.getOrDefault("")
         return versionMatches(version, javaMajor)
     }
