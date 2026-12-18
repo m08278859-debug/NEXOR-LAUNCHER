@@ -151,7 +151,12 @@ class MinecraftInstaller {
                     }
                 }
                 val hashes = objectKeysByHash.keys.toList()
-                val virtualAssets = assetIndexMetadata.optBoolean("virtual", false)
+                // The shared pre-1.6 index is named "pre-1.6", but legacy clients
+                // expect its virtual files under assets/virtual/legacy.
+                val virtualAssets = assetIndexMetadata.optBoolean(
+                    "virtual",
+                    assetIndexId == "pre-1.6"
+                )
                 val mappedResources = assetIndexMetadata.optBoolean("map_to_resources", false)
                 val counter = AtomicInteger(0)
                 val virtualCounter = AtomicInteger(0)
@@ -167,8 +172,8 @@ class MinecraftInstaller {
                                     downloadTo(address, target, hash)
                                     objectKeysByHash[hash].orEmpty().forEach { objectKey ->
                                         if (virtualAssets) {
-                                            val alias = safeChild(
-                                                File(gameDirectory, "assets/virtual/$assetIndexId"),
+                                            val alias = MinecraftAssetLayout.legacyVirtualAssetFile(
+                                                gameDirectory,
                                                 objectKey
                                             )
                                             if (linkOrCopy(target, alias)) virtualCounter.incrementAndGet()
