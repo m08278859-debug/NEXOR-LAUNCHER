@@ -28,6 +28,11 @@ data class InstalledMod(
     val sizeBytes: Long
 )
 
+data class ModInstallResult(
+    val rootMod: InstalledMod,
+    val installedMods: List<InstalledMod>
+)
+
 /**
  * Keeps each Minecraft-version/loader combination in an isolated mods folder.
  * The current launcher does not yet execute Fabric/Forge/Quilt/NeoForge, so these
@@ -202,57 +207,125 @@ object ModrinthApi {
         gameDirectory: File,
         gameVersion: String,
         loader: String
-    ): InstalledMod {
+    ): ModInstallResult {
         require(project.projectId.matches(Regex("[A-Za-z0-9]{4,64}"))) { "Некорректный ID проекта" }
         require(gameVersion.matches(Regex("[A-Za-z0-9._-]{1,80}"))) { "Недопустимая версия Minecraft" }
         require(loader in setOf("fabric", "forge", "neoforge", "quilt")) { "Неизвестный загрузчик" }
 
-        val versionsUrl = "$API/project/${encode(project.projectId)}/version" +
-            "?game_versions=${encode(JSONArray().put(gameVersion).toString())}" +
-            "&loaders=${encode(JSONArray().put(loader).toString())}"
-        val versions = JSONArray(getText(versionsUrl))
-        val compatible = (0 until versions.length())
-            .mapNotNull { versions.optJSONObject(it) }
-            .filter { version ->
-                val gameVersions = version.optJSONArray("game_versions") ?: JSONArray()
-                val loaders = version.optJSONArray("loaders") ?: JSONArray()
-                (0 until gameVersions.length()).any { gameVersions.optString(it) == gameVersion } &&
-                    (0 until loaders.length()).any { loaders.optString(it) == loader } &&
-                    version.optString("status", "listed") == "listed"
+        val installed = mutableListOf<InstalledMod>()
+        val visitedProjects = linkedSetOf<String>()
+
+        fun installProject(projectId: String, preferredVersionId: String? = null): InstalledMod? {
+            require(projectId.matches(Regex("[A-Za-z0-9]{4,64}"))) { "Некорректный ID зависимости Modrinth" }
+            if (!visitedProjects.add(projectId)) return installed.lastOrNull { it.file.nameWithoutExtension.contains(projectId) }
+
+            val selected = findCompatibleVersion(projectId, gameVersion, loader, preferredVersionId)
+            val dependencies = selected.optJSONArray("dependencies") ?: JSONArray()
+            for (index in 0 until dependencies.length()) {
+                val dependency = dependencies.optJSONObject(index) ?: continue
+                if (dependency.optString("dependency_type") != "required") continue
+                var dependencyProjectId = dependency.optString("project_id")
+                val dependencyVersionId = dependency.optString("version_id").takeIf { it.isNotBlank() }
+                if (dependencyProjectId.isBlank() && dependencyVersionId != null) {
+                    val exact = JSONObject(getText("$API/version/${encode(dependencyVersionId)}"))
+                    dependencyProjectId = exact.optString("project_id")
+                }
+                check(dependencyProjectId.isNotBlank()) {
+                    "Modrinth не указал проект обязательной зависимости"
+                }
+                installProject(dependencyProjectId, dependencyVersionId)
             }
-            .sortedByDescending { it.optString("version_type") == "release" }
-        val selected = compatible.firstOrNull()
-            ?: throw IllegalStateException("Для Minecraft $gameVersion и $loader совместимой версии этого мода нет")
-        val files = selected.optJSONArray("files") ?: JSONArray()
-        val fileInfo = (0 until files.length())
-            .mapNotNull { files.optJSONObject(it) }
-            .filter { it.optString("filename").endsWith(".jar", true) }
-            .firstOrNull { it.optBoolean("primary") }
-            ?: (0 until files.length())
+
+            val files = selected.optJSONArray("files") ?: JSONArray()
+            val fileInfo = (0 until files.length())
                 .mapNotNull { files.optJSONObject(it) }
-                .firstOrNull { it.optString("filename").endsWith(".jar", true) }
-            ?: throw IllegalStateException("У совместимой версии нет JAR-файла")
+                .filter { it.optString("filename").endsWith(".jar", true) }
+                .firstOrNull { it.optBoolean("primary") }
+                ?: (0 until files.length())
+                    .mapNotNull { files.optJSONObject(it) }
+                    .firstOrNull { it.optString("filename").endsWith(".jar", true) }
+                ?: throw IllegalStateException("У совместимой версии нет JAR-файла")
 
-        val fileName = fileInfo.optString("filename")
-        val address = fileInfo.optString("url")
-        val expectedSha512 = fileInfo.optJSONObject("hashes")?.optString("sha512").orEmpty()
-        val expectedSize = fileInfo.optLong("size", -1L)
-        require(fileName.isNotBlank() && fileName.endsWith(".jar", true)) { "Некорректное имя файла на Modrinth" }
-        require(address.startsWith("https://")) { "Разрешены только HTTPS-ссылки" }
-        require(expectedSize in 1L..MAX_MOD_BYTES) { "Размер мода превышает лимит 150 МБ или некорректен" }
-        require(expectedSha512.matches(Regex("[a-fA-F0-9]{128}"))) { "Modrinth не предоставил корректный SHA-512" }
+            val fileName = fileInfo.optString("filename")
+            val address = fileInfo.optString("url")
+            val expectedSha512 = fileInfo.optJSONObject("hashes")?.optString("sha512").orEmpty()
+            val expectedSize = fileInfo.optLong("size", -1L)
+            require(fileName.isNotBlank() && fileName.endsWith(".jar", true)) {
+                "Некорректное имя файла на Modrinth"
+            }
+            require(address.startsWith("https://")) { "Разрешены только HTTPS-ссылки" }
+            require(expectedSize in 1L..MAX_MOD_BYTES) {
+                "Размер мода превышает лимит 150 МБ или некорректен"
+            }
+            require(expectedSha512.matches(Regex("[a-fA-F0-9]{128}"))) {
+                "Modrinth не предоставил корректный SHA-512"
+            }
 
-        val directory = ModsStore.modsDirectory(gameDirectory, gameVersion, loader)
-        val destination = uniqueDestination(directory, safeJarName(fileName))
-        val temporary = File(directory, ".${destination.name}.part")
-        try {
-            downloadVerified(address, temporary, expectedSize, expectedSha512)
-            ModsStore.verifyJar(temporary)
-            check(temporary.renameTo(destination)) { "Не удалось завершить установку мода" }
-            return InstalledMod(destination, enabled = true, sizeBytes = destination.length())
-        } finally {
-            if (temporary.exists()) temporary.delete()
+            val directory = ModsStore.modsDirectory(gameDirectory, gameVersion, loader)
+            val safeName = safeJarName(fileName)
+            val existing = File(directory, safeName)
+            if (existing.isFile && existing.length() == expectedSize && sha512(existing) == expectedSha512.lowercase()) {
+                val installedMod = InstalledMod(existing, enabled = true, sizeBytes = existing.length())
+                installed.add(installedMod)
+                return installedMod
+            }
+            val destination = uniqueDestination(directory, safeName)
+            val temporary = File(directory, ".${destination.name}.part")
+            try {
+                downloadVerified(address, temporary, expectedSize, expectedSha512)
+                ModsStore.verifyJar(temporary)
+                check(temporary.renameTo(destination)) { "Не удалось завершить установку мода" }
+                val installedMod = InstalledMod(destination, enabled = true, sizeBytes = destination.length())
+                installed.add(installedMod)
+                return installedMod
+            } finally {
+                if (temporary.exists()) temporary.delete()
+            }
         }
+
+        val root = installProject(project.projectId)
+            ?: throw IllegalStateException("Не удалось установить основной мод")
+        return ModInstallResult(root, installed.toList())
+    }
+
+    private fun findCompatibleVersion(
+        projectId: String,
+        gameVersion: String,
+        loader: String,
+        preferredVersionId: String?
+    ): JSONObject {
+        val candidate = if (preferredVersionId != null) {
+            JSONObject(getText("$API/version/${encode(preferredVersionId)}"))
+        } else {
+            val versionsUrl = "$API/project/${encode(projectId)}/version" +
+                "?game_versions=${encode(JSONArray().put(gameVersion).toString())}" +
+                "&loaders=${encode(JSONArray().put(loader).toString())}"
+            val versions = JSONArray(getText(versionsUrl))
+            (0 until versions.length())
+                .mapNotNull { versions.optJSONObject(it) }
+                .filter { version -> isCompatible(version, gameVersion, loader) }
+                .sortedByDescending { it.optString("version_type") == "release" }
+                .firstOrNull()
+                ?: throw IllegalStateException("Для Minecraft $gameVersion и $loader совместимой версии мода $projectId нет")
+        }
+        check(candidate.optString("project_id") == projectId) {
+            "Modrinth вернул версию не того проекта"
+        }
+        check(isCompatible(candidate, gameVersion, loader)) {
+            "Обязательная зависимость несовместима с Minecraft $gameVersion / $loader"
+        }
+        check(candidate.optString("status", "listed") == "listed") {
+            "Modrinth пометил версию обязательной зависимости как снятую с публикации"
+        }
+        return candidate
+    }
+
+    private fun isCompatible(version: JSONObject, gameVersion: String, loader: String): Boolean {
+        val gameVersions = version.optJSONArray("game_versions") ?: JSONArray()
+        val loaders = version.optJSONArray("loaders") ?: JSONArray()
+        return (0 until gameVersions.length()).any { gameVersions.optString(it) == gameVersion } &&
+            (0 until loaders.length()).any { loaders.optString(it) == loader } &&
+            version.optString("status", "listed") == "listed"
     }
 
     private fun uniqueDestination(directory: File, fileName: String): File {
@@ -319,6 +392,20 @@ object ModrinthApi {
         } finally {
             connection.disconnect()
         }
+    }
+
+
+    private fun sha512(file: File): String {
+        val digest = MessageDigest.getInstance("SHA-512")
+        file.inputStream().buffered().use { input ->
+            val buffer = ByteArray(32 * 1024)
+            while (true) {
+                val count = input.read(buffer)
+                if (count < 0) break
+                digest.update(buffer, 0, count)
+            }
+        }
+        return digest.digest().joinToString("") { "%02x".format(it) }
     }
 
     private fun getText(address: String): String {
