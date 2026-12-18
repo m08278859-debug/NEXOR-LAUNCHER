@@ -104,5 +104,4 @@ class MojangVersionCatalogTest {
         assertEquals(listOf("inf-20100618"), MojangVersionCatalog.filterVersions(versions, "", "infdev", true).map { it.id })
         assertEquals(listOf("a1.0.4"), MojangVersionCatalog.filterVersions(versions, "", "alpha", true).map { it.id })
     }
-    }
 }
