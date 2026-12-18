@@ -21,7 +21,7 @@ class MinecraftLaunchConfigurationBuilderTest {
         File(versionDirectory, "$versionId.jar").writeText("client")
         val instance = File(root, "profiles/1.20.1/fabric").apply { mkdirs() }
         val javaHome = temporaryFolder.newFolder("java")
-        File(javaHome, "release").writeText("JAVA_VERSION=\\"17.0.12\\"")
+        File(javaHome, "release").writeText("JAVA_VERSION=\"17.0.12\"")
         File(javaHome, "lib/server").mkdirs()
         File(javaHome, "lib/server/libjvm.so").writeText("test")
         val nativeDirectory = File(root, "native/android-arm64").apply { mkdirs() }
@@ -72,7 +72,7 @@ class MinecraftLaunchConfigurationBuilderTest {
         val versionDirectory = File(root, "versions/$versionId").apply { mkdirs() }
         File(versionDirectory, "$versionId.jar").writeText("client")
         val javaHome = temporaryFolder.newFolder("java")
-        File(javaHome, "release").writeText("JAVA_VERSION=\\"17.0.12\\"")
+        File(javaHome, "release").writeText("JAVA_VERSION=\"17.0.12\"")
         File(javaHome, "lib/server").mkdirs()
         File(javaHome, "lib/server/libjvm.so").writeText("test")
         val nativeDirectory = File(root, "native/android-arm64").apply { mkdirs() }
@@ -109,7 +109,7 @@ class MinecraftLaunchConfigurationBuilderTest {
         val versionDirectory = File(root, "versions/$versionId").apply { mkdirs() }
         File(versionDirectory, "$versionId.jar").writeText("client")
         val javaHome = temporaryFolder.newFolder("java")
-        File(javaHome, "release").writeText("JAVA_VERSION=\\"17.0.12\\"")
+        File(javaHome, "release").writeText("JAVA_VERSION=\"17.0.12\"")
         File(javaHome, "lib/server").mkdirs()
         File(javaHome, "lib/server/libjvm.so").writeText("test")
         val nativeDirectory = File(root, "native/android-arm64").apply { mkdirs() }
