@@ -163,6 +163,7 @@ private fun NexorApp() {
                                         Page.VERSIONS -> Icons.Default.ViewList
                                         Page.MODS -> Icons.Default.Extension
                                         Page.SETTINGS -> Icons.Default.Settings
+                                        Page.GRAPHICS_TEST -> Icons.Default.Memory
                                     },
                                     contentDescription = item.label
                                 )
