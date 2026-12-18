@@ -1060,7 +1060,15 @@ private fun ModsPage(
                                     status = "Загружаем ${project.title}…"
                                     try {
                                         val result = withContext(Dispatchers.IO) {
-                                            ModrinthApi.downloadAndInstall(project, gameDirectory, version, loader)
+                                            ModrinthApi.downloadAndInstall(
+                                                project,
+                                                gameDirectory,
+                                                version,
+                                                loader,
+                                                onProgress = { message ->
+                                                    scope.launch(Dispatchers.Main.immediate) { status = message }
+                                                }
+                                            )
                                         }
                                         refreshInstalled()
                                         status = "Установлен ${result.rootMod.file.name}; SHA-512 проверен. Вместе с обязательными зависимостями установлено файлов: ${result.installedMods.size}."
