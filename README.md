@@ -2,7 +2,7 @@
 
 An independent Android launcher project for Minecraft Java Edition.
 
-## Current status: Alpha 0.5.1 — launch-plan and runtime preflight
+## Current status: Alpha 0.6.0 — mod manager and launch-plan preflight
 
 The app loads the official Mojang Java Edition version manifest and downloads
 the selected version metadata, client JAR, compatible ordinary libraries,
@@ -57,6 +57,30 @@ Java 17 is intended for Minecraft releases whose metadata requests Java 17
 (including Minecraft 1.20.1). Java 21 is intended for releases whose metadata
 requests Java 21 (including Minecraft 1.20.5+). Do not assume a version is
 runnable until its exact metadata and launch path have been validated.
+
+
+## Mod manager (Alpha 0.6.0)
+
+The Mods screen can search the public Modrinth API for projects filtered by
+the selected Minecraft version and loader (Fabric, Forge, NeoForge or Quilt).
+It downloads a compatible JAR, checks the advertised file size and SHA-512,
+validates that the result is a readable ZIP/JAR archive, and stores it in an
+isolated profile folder:
+
+`minecraft/mods/<minecraft-version>/<loader>/`
+
+Users can also import a local `.jar` using Android's system document picker.
+Imported archives are size-limited and checked as JAR/ZIP files before being
+copied. The list supports enabling/disabling (renaming to
+`.jar.disabled`) and removing installed files. No broad storage permission
+is requested; imported files are copied into the app's private storage.
+
+**Important:** this milestone is a mod-file manager only. Fabric, Forge,
+NeoForge and Quilt installers, dependency resolution, and actual in-game mod
+loading are not implemented. Files in these profile folders are not yet
+loaded by Minecraft. Mod JARs are executable code; only import mods from
+sources you trust. Archive validation and hash verification do not constitute
+a malware scan.
 
 ## Next engine milestones
 
