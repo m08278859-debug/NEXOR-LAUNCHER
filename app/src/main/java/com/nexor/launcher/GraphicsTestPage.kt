@@ -224,9 +224,9 @@ private class GraphicsProbeRenderer(
 
     override fun onDrawFrame(gl: GL10?) {
         var latestInput: String? = null
-        repeat(64) {
+        for (index in 0 until 64) {
             val event = runCatching { JavaRuntimeBridge.pollInputEvent() }.getOrNull()
-                ?: return@repeat
+                ?: break
             latestInput = event
         }
         latestInput?.let { event ->
