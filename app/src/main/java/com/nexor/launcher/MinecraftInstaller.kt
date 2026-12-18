@@ -116,21 +116,23 @@ class MinecraftInstaller {
                 }
                 val counter = AtomicInteger(0)
                 onProgress("Загружаем ресурсы: ${hashes.size} файлов…")
-                coroutineScope {
-                    hashes.map { hash ->
-                        async(Dispatchers.IO) {
-                            semaphore.withPermit {
-                                val prefix = hash.substring(0, 2)
-                                val target = File(File(gameDirectory, "assets/objects"), "$prefix/$hash")
-                                val address = "https://resources.download.minecraft.net/$prefix/$hash"
-                                downloadTo(address, target, hash)
-                                val done = counter.incrementAndGet()
-                                if (done == hashes.size || done % 50 == 0) {
-                                    onProgress("Ресурсы: $done / ${hashes.size}")
+                hashes.chunked(4).forEach { batch ->
+                    coroutineScope {
+                        batch.map { hash ->
+                            async(Dispatchers.IO) {
+                                semaphore.withPermit {
+                                    val prefix = hash.substring(0, 2)
+                                    val target = safeChild(File(gameDirectory, "assets/objects"), "$prefix/$hash")
+                                    val address = "https://resources.download.minecraft.net/$prefix/$hash"
+                                    downloadTo(address, target, hash)
+                                    val done = counter.incrementAndGet()
+                                    if (done == hashes.size || done % 50 == 0) {
+                                        onProgress("Ресурсы: $done / ${hashes.size}")
+                                    }
                                 }
                             }
-                        }
-                    }.awaitAll()
+                        }.awaitAll()
+                    }
                 }
                 downloadedAssets = hashes.size
             }
