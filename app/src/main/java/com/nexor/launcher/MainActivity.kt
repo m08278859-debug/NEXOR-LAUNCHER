@@ -60,6 +60,13 @@ private fun NexorApp() {
     var planStatus by remember { mutableStateOf("План запуска ещё не проверялся") }
 
     val context = LocalContext.current
+    var playerName by remember {
+        mutableStateOf(
+            context.getSharedPreferences("nexor_launcher", 0)
+                .getString("player_name", OfflinePlayerProfile.DEFAULT_NAME)
+                ?: OfflinePlayerProfile.DEFAULT_NAME
+        )
+    }
     val scope = rememberCoroutineScope()
 
     LaunchedEffect(runtimeMajor) {
@@ -168,7 +175,8 @@ private fun NexorApp() {
                         versionId = selectedVersion,
                         metadata = metadata,
                         gameDirectory = gameDirectory,
-                        runtimeHome = JavaRuntimeManager.runtimeHome(context.filesDir, requiredJava)
+                        runtimeHome = JavaRuntimeManager.runtimeHome(context.filesDir, requiredJava),
+                        playerName = playerName
                     )
                 }
                 val launchConfigurationCheck = withContext(Dispatchers.IO) {
@@ -291,6 +299,7 @@ private fun NexorApp() {
                 when (page) {
                     Page.HOME -> HomePage(
                         version = selectedVersion,
+                        playerName = playerName,
                         status = installStatus,
                         runtimeStatus = runtimeStatus,
                         runtimeInstalling = runtimeInstalling,
@@ -324,8 +333,16 @@ private fun NexorApp() {
                             }
                         }
                     )
-                    Page.MODS -> ModsPage(version = selectedVersion, gameDirectory = File(context.filesDir, "minecraft"))
-                    Page.SETTINGS -> SettingsPage(onOpenGraphics = { page = Page.GRAPHICS_TEST })
+                    Page.MODS -> ModsPage(version = selectedVersion, gameDirectory = File(context.filesDir, "minecraft"), playerName = playerName)
+                    Page.SETTINGS -> SettingsPage(
+                        playerName = playerName,
+                        onSavePlayerName = { savedName ->
+                            playerName = savedName
+                            context.getSharedPreferences("nexor_launcher", 0)
+                                .edit().putString("player_name", savedName).apply()
+                        },
+                        onOpenGraphics = { page = Page.GRAPHICS_TEST }
+                    )
                     Page.GRAPHICS_TEST -> GraphicsTestPage()
                 }
                 Spacer(Modifier.height(18.dp))
@@ -337,6 +354,7 @@ private fun NexorApp() {
 @Composable
 private fun HomePage(
     version: String,
+    playerName: String,
     status: String,
     runtimeStatus: String,
     runtimeInstalling: Boolean,
@@ -354,6 +372,7 @@ private fun HomePage(
         Column(Modifier.padding(20.dp)) {
             Text("Добро пожаловать", fontSize = 23.sp, fontWeight = FontWeight.Bold)
             Text("Собирай свою Minecraft-среду в одном месте.", color = Muted, fontSize = 13.sp)
+            Text("Офлайн-профиль: $playerName", color = Green, fontSize = 12.sp)
             Spacer(Modifier.height(22.dp))
             Text("ВЫБРАННАЯ ВЕРСИЯ", color = Muted, fontSize = 10.sp, letterSpacing = 1.sp)
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -438,7 +457,7 @@ private fun HomePage(
                 }
             }
             Text(planStatus, color = Muted, fontSize = 11.sp)
-            Text("Эта проверка не запускает Minecraft: Android-графический адаптер и авторизация ещё не готовы.", color = Muted, fontSize = 10.sp)
+            Text("Эта проверка не запускает Minecraft: Android-графический адаптер ещё не подключён.", color = Muted, fontSize = 10.sp)
         }
     }
     Spacer(Modifier.height(18.dp))
@@ -565,7 +584,7 @@ private fun VersionsPage(
 }
 
 @Composable
-private fun ModsPage(version: String, gameDirectory: File) {
+private fun ModsPage(version: String, gameDirectory: File, playerName: String) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val loaders = listOf(
@@ -637,6 +656,7 @@ private fun ModsPage(version: String, gameDirectory: File) {
                         metadata = metadata,
                         gameDirectory = gameDirectory,
                         runtimeHome = JavaRuntimeManager.runtimeHome(context.filesDir, javaMajor),
+                        playerName = playerName,
                         instanceDirectory = File(gameDirectory, "profiles/$version/fabric")
                     )
                 }
@@ -1007,9 +1027,43 @@ private fun formatModSize(sizeBytes: Long): String {
 }
 
 @Composable
-private fun SettingsPage(onOpenGraphics: () -> Unit) {
+private fun SettingsPage(
+    playerName: String,
+    onSavePlayerName: (String) -> Unit,
+    onOpenGraphics: () -> Unit
+) {
+    var draftPlayerName by remember(playerName) { mutableStateOf(playerName) }
     Text("НАСТРОЙКИ", fontSize = 22.sp, fontWeight = FontWeight.Bold)
     Spacer(Modifier.height(14.dp))
+    Text("ОФЛАЙН-ПРОФИЛЬ", color = Muted, fontSize = 10.sp, letterSpacing = 1.sp)
+    OutlinedTextField(
+        value = draftPlayerName,
+        onValueChange = { candidate ->
+            if (candidate.length <= 16 && candidate.all {
+                it == '_' || (it.code < 128 && it.isLetterOrDigit())
+            }) draftPlayerName = candidate
+        },
+        modifier = Modifier.fillMaxWidth(),
+        singleLine = true,
+        label = { Text("Ник Minecraft") },
+        supportingText = { Text("3–16 символов: латинские буквы, цифры и _.") },
+        colors = OutlinedTextFieldDefaults.colors(
+            focusedBorderColor = Green, focusedLabelColor = Green, cursorColor = Green
+        )
+    )
+    Spacer(Modifier.height(8.dp))
+    Button(
+        onClick = { onSavePlayerName(draftPlayerName) },
+        enabled = OfflinePlayerProfile.isValidName(draftPlayerName) && draftPlayerName != playerName,
+        modifier = Modifier.fillMaxWidth().height(48.dp),
+        colors = ButtonDefaults.buttonColors(containerColor = Green, contentColor = Night),
+        shape = RoundedCornerShape(12.dp)
+    ) { Text("СОХРАНИТЬ НИК", fontWeight = FontWeight.Bold) }
+    Text(
+        "Используется только локальный профиль. Microsoft, Xbox, почта и пароль не нужны. Серверы с обязательной проверкой лицензии не поддерживаются.",
+        color = Muted, fontSize = 11.sp
+    )
+    Spacer(Modifier.height(18.dp))
     FeatureCard(Icons.Default.Memory, "Память", "Настройка лимита памяти после интеграции JVM.")
     FeatureCard(Icons.Default.Tune, "Графика", "Графический адаптер Android и профили совместимости.")
     FeatureCard(Icons.Default.Folder, "Игровые файлы", "Файлы хранятся во внутреннем каталоге приложения.")
@@ -1023,5 +1077,5 @@ private fun SettingsPage(onOpenGraphics: () -> Unit) {
         Spacer(Modifier.width(8.dp))
         Text("ПРОВЕРИТЬ OPENGL ES", fontWeight = FontWeight.Bold)
     }
-    FeatureCard(Icons.Default.Info, "О приложении", "NEXOR LAUNCHER · Alpha 0.8.0")
+    FeatureCard(Icons.Default.Info, "О приложении", "NEXOR LAUNCHER · Offline Alpha")
 }
