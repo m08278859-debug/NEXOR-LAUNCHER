@@ -165,7 +165,7 @@ internal object MinecraftLaunchPlanBuilder {
         unresolved: MutableSet<String>,
         values: Map<String, String>
     ): List<String> {
-        val tokens = Regex(""([^"\\\\]*(?:\\\\.[^"\\\\]*)*)"|'([^']*)'|\\S+")
+        val tokens = Regex(""""([^"]*)"|'([^']*)'|(\S+) """.replace(" ", ""))
             .findAll(raw)
             .map { match -> match.groups[1]?.value ?: match.groups[2]?.value ?: match.value }
         return tokens.map { expand(it, unresolved, values) }
