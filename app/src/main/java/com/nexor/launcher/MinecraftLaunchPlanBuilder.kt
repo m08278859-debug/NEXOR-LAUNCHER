@@ -1,0 +1,275 @@
+package com.nexor.launcher
+
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+
+/**
+ * Builds a diagnostic launch plan from resolved Mojang metadata.
+ *
+ * This deliberately does not start the game: Android-compatible LWJGL,
+ * authentication and the final native launch bridge are separate milestones.
+ */
+internal data class MinecraftLaunchPlan(
+    val versionId: String,
+    val javaMajor: Int,
+    val classpath: List<File>,
+    val jvmArguments: List<String>,
+    val gameArguments: List<String>,
+    val unresolvedPlaceholders: Set<String>,
+    val skippedLibraries: Int
+) {
+    val isMetadataComplete: Boolean
+        get() = unresolvedPlaceholders.isEmpty()
+}
+
+internal object MinecraftLaunchPlanBuilder {
+    private val placeholderPattern = Regex("\\$\\{([A-Za-z0-9_]+)}")
+    private val safeVersionId = Regex("[A-Za-z0-9._-]{1,80}")
+
+    fun build(
+        versionId: String,
+        metadata: JSONObject,
+        gameDirectory: File,
+        runtimeHome: File,
+        playerName: String? = null,
+        playerUuid: String? = null,
+        accessToken: String? = null,
+        width: Int? = null,
+        height: Int? = null
+    ): MinecraftLaunchPlan {
+        require(safeVersionId.matches(versionId)) { "Invalid version identifier" }
+        val root = gameDirectory.canonicalFile
+        val versionDirectory = File(File(root, "versions"), versionId).canonicalFile
+        require(versionDirectory.path.startsWith(root.path + File.separator)) {
+            "Version directory escapes game directory"
+        }
+
+        val javaMajor = metadata.optJSONObject("javaVersion")?.optInt("majorVersion") ?: 8
+        require(javaMajor in 8..99) { "Invalid Java major version" }
+
+        val assetIndex = metadata.optJSONObject("assetIndex")?.optString("id")
+            ?.takeIf { it.isNotBlank() }
+            ?: metadata.optString("assets").takeIf { it.isNotBlank() }
+            ?: versionId
+        val nativesDirectory = File(versionDirectory, "natives")
+        val values = linkedMapOf(
+            "version_name" to versionId,
+            "game_directory" to root.absolutePath,
+            "assets_root" to File(root, "assets").absolutePath,
+            "assets_index_name" to assetIndex,
+            "natives_directory" to nativesDirectory.absolutePath,
+            "library_directory" to File(root, "libraries").absolutePath,
+            "launcher_name" to "NEXOR",
+            "launcher_version" to "0.5.0",
+            "classpath_separator" to File.pathSeparator,
+            "classpath" to ""
+        )
+        playerName?.let { values["auth_player_name"] = it }
+        playerUuid?.let { values["auth_uuid"] = it }
+        accessToken?.let { values["auth_access_token"] = it }
+        width?.takeIf { it > 0 }?.let { values["resolution_width"] = it.toString() }
+        height?.takeIf { it > 0 }?.let { values["resolution_height"] = it.toString() }
+
+        val libraries = metadata.optJSONArray("libraries")
+        val classpath = mutableListOf<File>()
+        var skippedLibraries = 0
+        if (libraries != null) {
+            for (index in 0 until libraries.length()) {
+                val library = libraries.optJSONObject(index) ?: continue
+                if (!MojangRuleEvaluator.isAllowed(library.optJSONArray("rules"))) {
+                    skippedLibraries++
+                    continue
+                }
+                val artifactPath = library.optJSONObject("downloads")
+                    ?.optJSONObject("artifact")?.optString("path")
+                    ?.takeIf { it.isNotBlank() }
+                    ?: legacyArtifactPath(library.optString("name"))
+                if (artifactPath == null) {
+                    skippedLibraries++
+                    continue
+                }
+                val artifact = safeChild(File(root, "libraries"), artifactPath)
+                if (artifact.isFile) classpath.add(artifact) else skippedLibraries++
+            }
+        }
+
+        val clientJar = File(versionDirectory, "$versionId.jar")
+        require(clientJar.isFile) { "Minecraft client JAR is missing: ${clientJar.name}" }
+        classpath.add(clientJar)
+        values["classpath"] = classpath.joinToString(File.pathSeparator) { it.absolutePath }
+
+        val unresolved = linkedSetOf<String>()
+        val argumentData = metadata.optJSONObject("arguments")
+        val jvmRaw = argumentData?.optJSONArray("jvm")
+        val gameRaw = argumentData?.optJSONArray("game")
+        val jvmArguments = if (jvmRaw != null) {
+            flattenArguments(jvmRaw, unresolved, values)
+        } else {
+            legacyJvmArguments(runtimeHome, nativesDirectory, classpath, unresolved, values)
+        }
+        val gameArguments = if (gameRaw != null) {
+            flattenArguments(gameRaw, unresolved, values)
+        } else {
+            val legacy = metadata.optString("minecraftArguments")
+            if (legacy.isNotBlank()) {
+                flattenLegacyArguments(legacy, unresolved, values)
+            } else {
+                emptyList()
+            }
+        }
+
+        return MinecraftLaunchPlan(
+            versionId = versionId,
+            javaMajor = javaMajor,
+            classpath = classpath.distinctBy { it.canonicalPath },
+            jvmArguments = jvmArguments,
+            gameArguments = gameArguments,
+            unresolvedPlaceholders = unresolved,
+            skippedLibraries = skippedLibraries
+        )
+    }
+
+    private fun flattenArguments(
+        source: JSONArray,
+        unresolved: MutableSet<String>,
+        values: Map<String, String>
+    ): List<String> {
+        val output = mutableListOf<String>()
+        for (index in 0 until source.length()) {
+            when (val item = source.get(index)) {
+                is String -> output.add(expand(item, unresolved, values))
+                is JSONObject -> {
+                    if (MojangRuleEvaluator.isAllowed(item.optJSONArray("rules"))) {
+                        val value = item.opt("value")
+                        when (value) {
+                            is String -> output.add(expand(value, unresolved, values))
+                            is JSONArray -> {
+                                for (valueIndex in 0 until value.length()) {
+                                    val part = value.optString(valueIndex)
+                                    if (part.isNotEmpty()) {
+                                        output.add(expand(part, unresolved, values))
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        return output
+    }
+
+    private fun flattenLegacyArguments(
+        raw: String,
+        unresolved: MutableSet<String>,
+        values: Map<String, String>
+    ): List<String> {
+        val tokens = Regex(""([^"\\\\]*(?:\\\\.[^"\\\\]*)*)"|'([^']*)'|\\S+")
+            .findAll(raw)
+            .map { match -> match.groups[1]?.value ?: match.groups[2]?.value ?: match.value }
+        return tokens.map { expand(it, unresolved, values) }
+    }
+
+    private fun legacyJvmArguments(
+        runtimeHome: File,
+        nativesDirectory: File,
+        classpath: List<File>,
+        unresolved: MutableSet<String>,
+        values: Map<String, String>
+    ): List<String> {
+        val raw = listOf(
+            "-Djava.library.path=${nativesDirectory.absolutePath}",
+            "-Dminecraft.launcher.brand=NEXOR",
+            "-Dminecraft.launcher.version=0.5.0",
+            "-cp",
+            classpath.joinToString(File.pathSeparator) { it.absolutePath }
+        )
+        // runtimeHome is intentionally validated here; execution is handled by a later bridge.
+        require(runtimeHome.isDirectory) { "Selected Java runtime is not installed" }
+        return raw.map { expand(it, unresolved, values) }
+    }
+
+    private fun expand(
+        input: String,
+        unresolved: MutableSet<String>,
+        values: Map<String, String>
+    ): String = placeholderPattern.replace(input) { match ->
+        val key = match.groupValues[1]
+        values[key] ?: run {
+            unresolved.add(key)
+            match.value
+        }
+    }
+
+    private fun legacyArtifactPath(coordinate: String): String? {
+        val parts = coordinate.split(':')
+        if (parts.size < 3) return null
+        val group = parts[0]
+        val artifact = parts[1]
+        val version = parts[2]
+        val classifier = parts.getOrNull(3)?.let { "-$it" } ?: ""
+        if (classifier.startsWith("-natives")) return null
+        if (listOf(group, artifact, version).any { it.isBlank() || it.contains("..") }) return null
+        val groupPath = group.replace('.', '/')
+        return "$groupPath/$artifact/$version/$artifact-$version$classifier.jar"
+    }
+
+    private fun safeChild(parent: File, relativePath: String): File {
+        require(relativePath.isNotBlank()) { "Empty library path" }
+        val root = parent.canonicalFile
+        val target = File(root, relativePath).canonicalFile
+        require(target.path.startsWith(root.path + File.separator)) {
+            "Library path escapes libraries directory"
+        }
+        return target
+    }
+}
+
+/** Mojang version rules: rules are evaluated in order; the last match wins. */
+internal object MojangRuleEvaluator {
+    fun isAllowed(rules: JSONArray?): Boolean {
+        if (rules == null) return true
+        var allowed = false
+        for (index in 0 until rules.length()) {
+            val rule = rules.optJSONObject(index) ?: continue
+            if (matches(rule)) {
+                when (rule.optString("action")) {
+                    "allow" -> allowed = true
+                    "disallow" -> allowed = false
+                }
+            }
+        }
+        return allowed
+    }
+
+    private fun matches(rule: JSONObject): Boolean {
+        val os = rule.optJSONObject("os")
+        if (os != null) {
+            val name = os.optString("name")
+            if (name.isNotBlank() && name != "linux") return false
+            val arch = os.optString("arch")
+            if (arch.isNotBlank() && runCatching {
+                    !Regex(arch).matches("aarch64") && !Regex(arch).matches("arm64")
+                }.getOrDefault(true)
+            ) return false
+            val version = os.optString("version")
+            if (version.isNotBlank() && runCatching {
+                    !Regex(version).matches(System.getProperty("os.version").orEmpty())
+                }.getOrDefault(true)
+            ) return false
+        }
+        val features = rule.optJSONObject("features") ?: return true
+        val keys = features.keys()
+        while (keys.hasNext()) {
+            val key = keys.next()
+            // These are launcher capabilities, not facts about the Android device.
+            val supported = when (key) {
+                "is_demo_user", "has_custom_resolution" -> false
+                else -> false
+            }
+            if (features.optBoolean(key, false) != supported) return false
+        }
+        return true
+    }
+}
