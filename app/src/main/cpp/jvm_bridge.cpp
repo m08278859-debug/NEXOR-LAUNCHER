@@ -67,7 +67,7 @@ void collectSharedObjects(const std::string& directory, std::vector<std::string>
 
     while (dirent* entry = readdir(handle)) {
         const std::string name(entry->d_name);
-        if (name == "." || name == "..") continue;
+        if (name == "." || name == ".." || name == "libjvm.so") continue;
 
         const std::string fullPath = directory + "/" + name;
         struct stat info{};
@@ -273,6 +273,7 @@ Java_com_nexor_launcher_JavaRuntimeBridge_validateRuntime(
 
     if (gJvmLibrary == nullptr) {
         preloadRuntimeDependencies(dependencyDirectory);
+        preloadRuntimeDependencies(javaHome + "/lib");
 
         const std::string libraryPath = javaHome + "/lib/server/libjvm.so";
         dlerror();
@@ -338,9 +339,8 @@ Java_com_nexor_launcher_JavaRuntimeBridge_startMinecraft(
         return makeResult(env, "ERROR: validateRuntime must succeed for this Java runtime before launch");
     }
 
-    // Dependencies are preloaded before JNI_CreateJavaVM because the Android
-    // linker does not search arbitrary JDK directories for transitive SONAMEs.
-    preloadRuntimeDependencies(javaHome + "/lib");
+    // The JDK's adjacent shared libraries were preloaded before libjvm.so
+    // was opened by validateRuntime(). Do not reopen them while the VM starts.
     const char* existingLdPath = std::getenv("LD_LIBRARY_PATH");
     std::string ldPath = dependencyDirectory + ":" + javaHome + "/lib/server:" +
                          javaHome + "/lib:" + nativeLibraryDirectory;
