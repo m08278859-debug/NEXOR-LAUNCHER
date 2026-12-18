@@ -3,11 +3,11 @@ package com.nexor.launcher
 import org.json.JSONObject
 
 /** Rendering/window API generation requested by the selected official version metadata. */
-internal enum class MinecraftWindowingBackend {
-    LEGACY_LWJGL2,
-    GLFW,
-    SDL3,
-    UNKNOWN
+internal enum class MinecraftWindowingBackend(val displayName: String) {
+    LEGACY_LWJGL2("LWJGL 2"),
+    GLFW("LWJGL 3 + GLFW"),
+    SDL3("LWJGL 3 + SDL3"),
+    UNKNOWN("не определён")
 }
 
 internal object MinecraftWindowingBackendDetector {
