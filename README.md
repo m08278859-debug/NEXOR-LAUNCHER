@@ -2,7 +2,7 @@
 
 Independent Android launcher for Minecraft Java Edition.
 
-## Current status: Alpha 0.9.2 — local offline profiles
+## Current status: Alpha 0.9.3 — mod catalog and Android EGL host foundation
 
 NEXOR does not use Microsoft sign-in, Microsoft Client IDs, Xbox authentication,
 or saved account tokens. The player chooses a local nickname. NEXOR derives the
@@ -58,12 +58,23 @@ is only a device graphics check.
 
 ## Mod manager
 
-The Mods screen can search Modrinth projects filtered by Minecraft version and
-loader (Fabric, Forge, NeoForge or Quilt). Compatible JAR files are downloaded
-with advertised size and SHA-512 validation, and imported files are checked as
-ZIP/JAR archives. Fabric profile installation downloads the official client
-profile and its Maven libraries, merges version metadata, and keeps each
-profile's mods in an isolated folder:
+The separate "Моды" navigation page has three sub-tabs: Modrinth catalog,
+installed mods, and loader/profile setup. The catalog filters projects by the
+selected Minecraft version and loader (Fabric, Forge, NeoForge or Quilt),
+supports pagination, and shows download progress. Compatible JAR files are
+downloaded over HTTPS with declared-size and SHA-512 verification; required
+Modrinth dependencies are resolved before the root mod is installed. Newly
+downloaded dependency files are rolled back if the root install fails.
+Imported files are size-limited and checked as ZIP/JAR archives.
+
+Installed mods are listed per game version and loader. Each file can be enabled,
+disabled or removed, and the library can be refreshed. Fabric profile
+installation downloads the official client profile and its Maven libraries,
+merges version metadata, and keeps each profile's mods in an isolated folder.
+
+The Forge, NeoForge and Quilt search/download filters are available, but their
+loader profile installers are not yet integrated. Staging a mod JAR does not
+mean its loader is installed or that the game is launchable:
 
 `profiles/<minecraft-version>/<loader>/mods/`
 
