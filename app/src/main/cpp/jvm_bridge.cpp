@@ -268,6 +268,47 @@ Java_com_nexor_launcher_JavaRuntimeBridge_pushKeyEvent(
 }
 
 extern "C"
+JNIEXPORT void JNICALL
+Java_com_nexor_launcher_JavaRuntimeBridge_pushMouseMotionEvent(
+        JNIEnv* /* env */,
+        jobject /* receiver */,
+        jfloat deltaX,
+        jfloat deltaY) {
+    std::ostringstream event;
+    event << "MOUSE_MOVE|" << std::fixed << std::setprecision(2)
+          << deltaX << "|" << deltaY;
+    enqueueInputEvent(event.str());
+}
+
+extern "C"
+JNIEXPORT void JNICALL
+Java_com_nexor_launcher_JavaRuntimeBridge_pushMouseButtonEvent(
+        JNIEnv* /* env */,
+        jobject /* receiver */,
+        jint button,
+        jint action,
+        jfloat x,
+        jfloat y) {
+    std::ostringstream event;
+    event << "MOUSE_BUTTON|" << button << "|" << action << "|"
+          << std::fixed << std::setprecision(2) << x << "|" << y;
+    enqueueInputEvent(event.str());
+}
+
+extern "C"
+JNIEXPORT void JNICALL
+Java_com_nexor_launcher_JavaRuntimeBridge_pushScrollEvent(
+        JNIEnv* /* env */,
+        jobject /* receiver */,
+        jfloat horizontal,
+        jfloat vertical) {
+    std::ostringstream event;
+    event << "SCROLL|" << std::fixed << std::setprecision(2)
+          << horizontal << "|" << vertical;
+    enqueueInputEvent(event.str());
+}
+
+extern "C"
 JNIEXPORT jstring JNICALL
 Java_com_nexor_launcher_JavaRuntimeBridge_pollInputEvent(
         JNIEnv* env,
