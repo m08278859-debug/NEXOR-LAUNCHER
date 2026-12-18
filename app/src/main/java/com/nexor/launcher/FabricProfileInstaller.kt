@@ -128,6 +128,21 @@ object FabricProfileInstaller {
         )
     }
 
+    fun findInstalledProfile(minecraftVersion: String, gameDirectory: File): String? {
+        if (!minecraftVersion.matches(Regex("[A-Za-z0-9._-]{1,80}"))) return null
+        val versionsDirectory = File(gameDirectory, "versions")
+        return versionsDirectory.listFiles()
+            .orEmpty()
+            .filter { it.isDirectory && it.name.startsWith("fabric-loader-") && it.name.endsWith("-$minecraftVersion") }
+            .sortedByDescending { it.name }
+            .firstOrNull { directory ->
+                val metadataFile = File(directory, "${directory.name}.effective.json")
+                metadataFile.isFile && runCatching {
+                    JSONObject(metadataFile.readText(Charsets.UTF_8)).optString("inheritsFrom") == minecraftVersion
+                }.getOrDefault(false)
+            }?.name
+    }
+
     private data class Artifact(val url: String, val path: String, val sha1: String?)
 
     private fun libraryArtifact(library: JSONObject): Artifact? {
