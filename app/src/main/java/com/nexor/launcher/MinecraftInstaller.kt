@@ -42,7 +42,8 @@ class MinecraftInstaller {
 
         onProgress("Получаем описание Minecraft ${version.id}…")
         val versionJsonFile = File(versionDirectory, "${version.id}.json")
-        downloadTo(version.url, versionJsonFile, null)
+        require(version.url.startsWith("https://")) { "Invalid version metadata URL" }
+        downloadTo(version.url, versionJsonFile, version.sha1)
         val rawMetadata = JSONObject(versionJsonFile.readText(Charsets.UTF_8))
         val metadata = VersionMetadataResolver.resolve(version, rawMetadata, gameDirectory)
         val effectiveMetadataFile = File(versionDirectory, "${version.id}.effective.json")
