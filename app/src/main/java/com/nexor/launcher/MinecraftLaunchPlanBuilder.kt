@@ -76,6 +76,9 @@ internal object MinecraftLaunchPlanBuilder {
             "game_directory" to instanceRoot.absolutePath,
             "assets_root" to File(root, "assets").absolutePath,
             "assets_index_name" to assetIndex,
+            // Pre-1.6 clients use --assetsDir ${game_assets}, which always
+            // points at the launcher's shared legacy virtual directory.
+            "game_assets" to MinecraftAssetLayout.legacyVirtualDirectory(root).absolutePath,
             "natives_directory" to nativesDirectory.absolutePath,
             "library_directory" to File(root, "libraries").absolutePath,
             "launcher_name" to "NEXOR",
