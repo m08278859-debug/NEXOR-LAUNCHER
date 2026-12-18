@@ -80,7 +80,7 @@ internal object MinecraftLaunchPlanBuilder {
             "natives_directory" to nativesDirectory.absolutePath,
             "library_directory" to File(root, "libraries").absolutePath,
             "launcher_name" to "NEXOR",
-            "launcher_version" to "0.7.0",
+            "launcher_version" to "0.8.0",
             "version_type" to metadata.optString("type").ifBlank { "release" },
             "classpath_separator" to File.pathSeparator,
             "classpath" to ""
@@ -255,7 +255,7 @@ internal object MinecraftLaunchPlanBuilder {
         val raw = listOf(
             "-Djava.library.path=${nativesDirectory.absolutePath}",
             "-Dminecraft.launcher.brand=NEXOR",
-            "-Dminecraft.launcher.version=0.7.0",
+            "-Dminecraft.launcher.version=0.8.0",
             "-cp",
             classpath.joinToString(File.pathSeparator) { it.absolutePath }
         )
