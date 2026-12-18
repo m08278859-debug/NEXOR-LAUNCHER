@@ -48,9 +48,13 @@ implemented in JNI, but it has not been validated on a real Android device and
 is not exposed as a Play action. The EGL diagnostics page still renders only a
 test triangle. The Android surface and input queue are not connected to the
 Minecraft LWJGL/GLFW interfaces, and the required Android GLFW, OpenAL and
-desktop-OpenGL compatibility backend is not installed. Only one HotSpot VM can be active in
-the app process; switching Java 17/21 after VM creation requires restarting
-the app. These missing pieces prevent an honest claim of Minecraft launch.
+desktop-OpenGL compatibility backend is not installed. NEXOR does not collect
+Microsoft/Xbox credentials and does not fabricate access tokens: the locally
+saved nickname is not an authenticated Minecraft session, and the official
+client still requires a valid authorized session. Only one HotSpot VM can be
+active in the app process; switching Java 17/21 after VM creation requires
+restarting the app. These missing pieces prevent an honest claim of Minecraft
+launch.
 
 Java 17 is intended for Minecraft releases whose metadata requests Java 17
 (including Minecraft 1.20.1). Java 21 is intended for releases whose metadata
@@ -65,8 +69,9 @@ rejects unresolved arguments or missing Android native libraries. The
 `EmbeddedJvmInvocationBuilder` converts command-line classpath options to the
 JNI-compatible `-Djava.class.path` option, and the JNI bridge now has a guarded
 `JNI_CreateJavaVM` + `main(String[])` invocation path. Unit tests cover
-classpath conversion, argument order, offline-profile argument expansion, Fabric
-metadata, missing GLFW and unresolved unknown placeholders. The invocation path is not yet device-tested
+classpath conversion, argument order, local nickname/UUID expansion, explicit
+account-token requirement, Fabric metadata, missing GLFW and unresolved unknown
+placeholders. The invocation path is not yet device-tested
 and cannot launch the game until the Android graphics/audio backend is complete.
 
 ## Mod manager (Alpha 0.9.0)
@@ -100,7 +105,7 @@ This still does **not** execute Minecraft. Android-compatible LWJGL/GLFW,
 OpenGL compatibility, native library loading/extraction, and JVM creation with the
 final classpath/options are not connected. Forge, NeoForge and Quilt profile installers are also not connected.
 The new Fabric action installs and checks a profile; it does not start the game.
-The player identity is local-only: a chosen nickname maps to a deterministic offline UUID. No Microsoft/Xbox account, email, password, or cloud sign-in is used. Single-player and offline-mode servers are the target; servers requiring authenticated online-mode accounts are not supported.
+The selected nickname is stored locally and mapped to a deterministic profile UUID for launcher-side metadata. This does not create an authenticated Minecraft session or replace game entitlement. NEXOR does not collect Microsoft/Xbox credentials and never fabricates access tokens. A valid official Minecraft session is still required to start the official client.
 Mod JARs are executable code; only import mods from sources you trust. Archive
 validation and hash verification do not constitute a malware scan.
 
@@ -110,7 +115,8 @@ validation and hash verification do not constitute a malware scan.
    the window, rendering, input, audio and native library lifecycle.
 2. Connect the complete launch plan to HotSpot at VM creation with the exact
    classpath, JVM/game arguments, working directory and native paths.
-3. Validate offline vanilla and Fabric profiles on physical ARM64 devices.
+3. Validate vanilla and Fabric launch using a valid official Minecraft session
+   and the Android backend on physical ARM64 devices.
 4. Add Forge, NeoForge and Quilt installers after Fabric and vanilla launch
    work end-to-end.
 
