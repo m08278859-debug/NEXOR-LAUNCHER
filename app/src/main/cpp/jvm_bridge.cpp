@@ -246,7 +246,7 @@ extern "C" int nexor_android_input_poll(char* output, size_t capacity) {
     gInputEvents.pop_front();
     const size_t count = std::min(capacity - 1, event.size());
     std::copy_n(event.data(), count, output);
-    output[count] = '\\0';
+    output[count] = '\0';
     return static_cast<int>(count);
 }
 
