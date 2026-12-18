@@ -3,6 +3,8 @@ package com.nexor.launcher
 import android.content.Context
 import android.view.KeyEvent
 import android.view.MotionEvent
+import android.widget.FrameLayout
+import android.view.ViewGroup
 import android.opengl.GLES20
 import android.opengl.GLSurfaceView
 import android.os.Handler
@@ -51,12 +53,51 @@ fun GraphicsTestPage() {
     var inputInfo by remember { mutableStateOf("Коснись поверхности, чтобы проверить очередь ввода.") }
     val lifecycleOwner = LocalLifecycleOwner.current
     val context = androidx.compose.ui.platform.LocalContext.current
-    val glView = remember(context) {
+    val gameInput = remember(context) {
+        AndroidGameInputAdapter(
+            keySink = { keyCode, action -> runCatching { JavaRuntimeBridge.pushKeyEvent(keyCode, action) } },
+            touchSink = { action, x, y, pointerId ->
+                runCatching { JavaRuntimeBridge.pushTouchEvent(action, x, y, pointerId) }
+            },
+            mouseMoveSink = { dx, dy ->
+                runCatching { JavaRuntimeBridge.pushMouseMotionEvent(dx, dy) }
+            },
+            mouseButtonSink = { button, action, x, y ->
+                runCatching { JavaRuntimeBridge.pushMouseButtonEvent(button, action, x, y) }
+            },
+            scrollSink = { horizontal, vertical ->
+                runCatching { JavaRuntimeBridge.pushScrollEvent(horizontal, vertical) }
+            }
+        )
+    }
+    val glView = remember(context, gameInput) {
         GraphicsProbeView(
             context,
+            gameInput,
             onInfo = { message -> info = message },
             onInput = { event -> inputInfo = event }
         )
+    }
+    val controlsView = remember(context, gameInput) {
+        AndroidVirtualGamepadView(context, gameInput)
+    }
+    val hostView = remember(context, glView, controlsView) {
+        FrameLayout(context).apply {
+            addView(
+                glView,
+                FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT
+                )
+            )
+            addView(
+                controlsView,
+                FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT
+                )
+            )
+        }
     }
 
     DisposableEffect(glView, lifecycleOwner) {
@@ -90,10 +131,20 @@ fun GraphicsTestPage() {
             modifier = Modifier.fillMaxWidth()
         ) {
             AndroidView(
-                factory = { glView },
+                factory = { hostView },
                 modifier = Modifier.fillMaxWidth().height(270.dp)
             )
         }
+        Text(
+            "СЕНСОРНОЕ УПРАВЛЕНИЕ",
+            color = GraphicsGreen,
+            fontSize = 10.sp
+        )
+        Text(
+            "Слева — джойстик. Справа — прыжок, инвентарь и приседание. Проведи пальцем по свободной части экрана, чтобы проверить обзор мышью.",
+            color = GraphicsMuted,
+            fontSize = 11.sp
+        )
         Text("ПОСЛЕДНЕЕ СОБЫТИЕ ВВОДА", color = GraphicsGreen, fontSize = 10.sp)
         Surface(
             color = GraphicsPanel,
@@ -122,7 +173,7 @@ fun GraphicsTestPage() {
         }
         Spacer(Modifier.height(4.dp))
         Text(
-            "JNI уже получает EGL-контекст и очередь сенсорных/клавиатурных событий. Это базовый Android host; адаптер LWJGL/GLFW и совместимость desktop OpenGL ещё не реализованы.",
+            "Сенсорные действия и физическая клавиатура поступают в JNI-буфер. Это проверка Android host и ввода; буфер ещё не подключён к LWJGL 2, GLFW или SDL3, поэтому Minecraft пока не запускается.",
             color = GraphicsMuted,
             fontSize = 11.sp
         )
@@ -131,6 +182,7 @@ fun GraphicsTestPage() {
 
 private class GraphicsProbeView(
     context: Context,
+    private val gameInput: AndroidGameInputAdapter,
     onInfo: (String) -> Unit,
     onInput: (String) -> Unit
 ) : GLSurfaceView(context) {
@@ -148,25 +200,21 @@ private class GraphicsProbeView(
         if (event.pointerCount > 0) {
             if (event.actionMasked == MotionEvent.ACTION_MOVE) {
                 for (index in 0 until event.pointerCount) {
-                    runCatching {
-                        JavaRuntimeBridge.pushTouchEvent(
-                            event.actionMasked,
-                            event.getX(index),
-                            event.getY(index),
-                            event.getPointerId(index)
-                        )
-                    }
-                }
-            } else {
-                val index = event.actionIndex.coerceIn(0, event.pointerCount - 1)
-                runCatching {
-                    JavaRuntimeBridge.pushTouchEvent(
-                        event.actionMasked,
+                    gameInput.onTouch(
+                        AndroidGameInputAdapter.ACTION_MOVE,
                         event.getX(index),
                         event.getY(index),
                         event.getPointerId(index)
                     )
                 }
+            } else {
+                val index = event.actionIndex.coerceIn(0, event.pointerCount - 1)
+                gameInput.onTouch(
+                    event.actionMasked,
+                    event.getX(index),
+                    event.getY(index),
+                    event.getPointerId(index)
+                )
             }
         }
         requestFocus()
@@ -174,13 +222,29 @@ private class GraphicsProbeView(
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
-        runCatching { JavaRuntimeBridge.pushKeyEvent(keyCode, 1) }
+        gameInput.setActionKey(keyCode, true)
         return true
     }
 
     override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean {
-        runCatching { JavaRuntimeBridge.pushKeyEvent(keyCode, 0) }
+        gameInput.setActionKey(keyCode, false)
         return true
+    }
+
+    override fun onGenericMotionEvent(event: MotionEvent): Boolean {
+        if (event.action == MotionEvent.ACTION_SCROLL) {
+            gameInput.onScroll(
+                event.getAxisValue(MotionEvent.AXIS_HSCROLL),
+                event.getAxisValue(MotionEvent.AXIS_VSCROLL)
+            )
+            return true
+        }
+        return super.onGenericMotionEvent(event)
+    }
+
+    override fun onDetachedFromWindow() {
+        gameInput.releaseAll()
+        super.onDetachedFromWindow()
     }
 }
 
