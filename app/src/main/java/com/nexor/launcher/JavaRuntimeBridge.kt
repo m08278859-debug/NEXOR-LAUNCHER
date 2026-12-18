@@ -1,9 +1,7 @@
 package com.nexor.launcher
 
 /**
- * Starts the separately packaged HotSpot VM inside the app process.
- * A successful probe confirms Java itself starts; it does not mean Minecraft
- * rendering or game launch is ready.
+ * JNI gateway for the embedded Java runtime and native Android render/input host.
  */
 internal object JavaRuntimeBridge {
     init {
@@ -15,4 +13,14 @@ internal object JavaRuntimeBridge {
         temporaryDirectory: String,
         dependencyDirectory: String
     ): String
+
+    /** Must be called on the active GLSurfaceView render thread. */
+    external fun captureCurrentEglContext(): String
+
+    external fun updateGraphicsSurfaceSize(width: Int, height: Int)
+    external fun pushTouchEvent(action: Int, x: Float, y: Float, pointerId: Int)
+    external fun pushKeyEvent(keyCode: Int, action: Int)
+
+    /** Returns and removes the oldest queued event, or null when empty. */
+    external fun pollInputEvent(): String?
 }
