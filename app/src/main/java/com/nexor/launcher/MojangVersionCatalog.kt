@@ -44,7 +44,33 @@ object MojangVersionCatalog {
         }
     }
 
-    /** Search and type filters preserve the full catalog while allowing chronological browsing. */
+    /** Human-readable development era. Mojang groups several historical eras under old_alpha. */
+    internal fun eraLabel(version: MinecraftVersion): String = when {
+        version.id.startsWith("rd-", ignoreCase = true) -> "Pre-Classic"
+        version.id.startsWith("c0.", ignoreCase = true) -> "Classic"
+        version.id.startsWith("in-", ignoreCase = true) -> "Indev"
+        version.id.startsWith("inf-", ignoreCase = true) -> "Infdev"
+        version.type == "old_beta" -> "Beta"
+        version.type == "old_alpha" && version.id.startsWith("a", ignoreCase = true) -> "Alpha"
+        version.type == "release" -> "Релиз"
+        version.type == "snapshot" -> "Снимок"
+        else -> version.type
+    }
+
+    private fun matchesEra(version: MinecraftVersion, filter: String): Boolean = when (filter) {
+        "all" -> true
+        "release" -> version.type == "release"
+        "snapshot" -> version.type == "snapshot"
+        "old_beta" -> version.type == "old_beta"
+        "pre_classic" -> version.id.startsWith("rd-", ignoreCase = true)
+        "classic" -> version.id.startsWith("c0.", ignoreCase = true)
+        "indev" -> version.id.startsWith("in-", ignoreCase = true)
+        "infdev" -> version.id.startsWith("inf-", ignoreCase = true)
+        "alpha" -> version.type == "old_alpha" && version.id.startsWith("a", ignoreCase = true)
+        else -> false
+    }
+
+    /** Search and chronological filters preserve every version in the official manifest. */
     internal fun filterVersions(
         versions: List<MinecraftVersion>,
         query: String,
@@ -53,10 +79,11 @@ object MojangVersionCatalog {
     ): List<MinecraftVersion> {
         val normalizedQuery = query.trim()
         val matching = versions.filter { version ->
-            (typeFilter == "all" || version.type == typeFilter) &&
+            matchesEra(version, typeFilter) &&
                 (normalizedQuery.isEmpty() ||
                     version.id.contains(normalizedQuery, ignoreCase = true) ||
-                    version.type.contains(normalizedQuery, ignoreCase = true))
+                    version.type.contains(normalizedQuery, ignoreCase = true) ||
+                    eraLabel(version).contains(normalizedQuery, ignoreCase = true))
         }
         val dated = matching.filter { it.releaseTime.isNotBlank() }
         val undated = matching.filter { it.releaseTime.isBlank() }
