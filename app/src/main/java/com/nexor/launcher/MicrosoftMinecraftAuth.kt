@@ -25,7 +25,8 @@ internal data class MinecraftAccountSession(
     val accessToken: String,
     val refreshToken: String,
     val expiresAtEpochSeconds: Long,
-    val xuid: String
+    val xuid: String,
+    val clientId: String
 )
 
 internal data class MicrosoftDeviceCodePrompt(
@@ -112,7 +113,8 @@ internal class MicrosoftMinecraftAuth(context: Context) {
 
         val session = exchangeForMinecraftSession(
             microsoftAccessToken,
-            microsoftRefreshToken
+            microsoftRefreshToken,
+            normalizedClientId
         )
         vault.save(session)
         session
@@ -138,7 +140,7 @@ internal class MicrosoftMinecraftAuth(context: Context) {
             check(newMicrosoftAccessToken.isNotBlank()) { "Microsoft не обновил access token." }
             val newRefreshToken = refreshed.optString("refresh_token")
                 .ifBlank { saved.refreshToken }
-            val session = exchangeForMinecraftSession(newMicrosoftAccessToken, newRefreshToken)
+            val session = exchangeForMinecraftSession(newMicrosoftAccessToken, newRefreshToken, normalizedClientId)
             vault.save(session)
             session
         } catch (error: Exception) {
@@ -164,7 +166,8 @@ internal class MicrosoftMinecraftAuth(context: Context) {
 
     private fun exchangeForMinecraftSession(
         microsoftAccessToken: String,
-        microsoftRefreshToken: String
+        microsoftRefreshToken: String,
+        clientId: String
     ): MinecraftAccountSession {
         val xbox = postJson(
             XBOX_AUTH_URL,
@@ -259,7 +262,8 @@ internal class MicrosoftMinecraftAuth(context: Context) {
             accessToken = minecraftAccessToken,
             refreshToken = microsoftRefreshToken,
             expiresAtEpochSeconds = nowSeconds() + expiresIn,
-            xuid = xuid
+            xuid = xuid,
+            clientId = clientId
         )
     }
 
@@ -388,6 +392,7 @@ internal class AccountTokenVault(context: Context) {
             .put("refreshToken", session.refreshToken)
             .put("expiresAtEpochSeconds", session.expiresAtEpochSeconds)
             .put("xuid", session.xuid)
+            .put("clientId", session.clientId)
             .toString()
             .toByteArray(Charsets.UTF_8)
 
@@ -416,7 +421,8 @@ internal class AccountTokenVault(context: Context) {
                 accessToken = json.getString("accessToken"),
                 refreshToken = json.getString("refreshToken"),
                 expiresAtEpochSeconds = json.getLong("expiresAtEpochSeconds"),
-                xuid = json.optString("xuid")
+                xuid = json.optString("xuid"),
+                clientId = json.getString("clientId")
             )
         } catch (_: Exception) {
             clear()
