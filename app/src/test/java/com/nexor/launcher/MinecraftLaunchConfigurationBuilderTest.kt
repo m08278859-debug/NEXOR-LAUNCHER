@@ -224,7 +224,7 @@ class MinecraftLaunchConfigurationBuilderTest {
     }
 
     @Test
-    fun refusesToBuildLegacyLwjgl2UntilItsAndroidAdapterExists() {
+    fun refusesToBuildLegacyLwjgl2WhenRequiredNativeLibrariesAreMissing() {
         val root = temporaryFolder.newFolder("legacy-lwjgl-game")
         val versionId = "1.7.10"
         val instance = createVersion(root, versionId)
@@ -253,7 +253,7 @@ class MinecraftLaunchConfigurationBuilderTest {
         }.exceptionOrNull()
 
         assertTrue(error is IllegalStateException)
-        assertTrue(error?.message.orEmpty().contains("LWJGL 2"))
+        assertTrue(error?.message.orEmpty().contains("liblwjgl.so"))
     }
 
     @Test
