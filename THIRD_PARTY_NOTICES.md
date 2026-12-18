@@ -80,3 +80,16 @@ than presented as NEXOR-authored Android porting work.
 - XZ for Java 1.10: public domain / 0BSD (see the upstream project notices).
 
 These libraries are used to unpack verified runtime and game-data archives.
+
+
+## OpenAL Soft 1.25.2
+
+- Project: https://github.com/kcat/openal-soft
+- Source tag: 1.25.2
+- License: GNU Library General Public License, version 2 (LGPLv2).
+- License text: [licenses/openal-soft-COPYING.txt](licenses/openal-soft-COPYING.txt)
+
+The Android build compiles OpenAL Soft as a shared library and requires the
+Android OpenSL ES backend. The LWJGL OpenAL JNI binding and Minecraft audio
+device lifecycle are not yet integrated, so this is a packaged audio engine,
+not a claim that in-game sound works.
