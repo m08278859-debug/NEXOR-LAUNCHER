@@ -218,7 +218,7 @@ object ForgeNeoForgeInstaller {
         val runtimeLibraryPath = listOf(
             File(runtimeHome, "lib").absolutePath,
             File(runtimeHome, "lib/server").absolutePath,
-            JavaRuntimeManager.dependencyDirectory(root, 17).absolutePath
+            File(runtimeHome, "lib/nexor-deps").absolutePath
         ).joinToString(File.pathSeparator)
         val inheritedLibraryPath = builder.environment()["LD_LIBRARY_PATH"].orEmpty()
         builder.environment()["LD_LIBRARY_PATH"] = listOf(runtimeLibraryPath, inheritedLibraryPath)
