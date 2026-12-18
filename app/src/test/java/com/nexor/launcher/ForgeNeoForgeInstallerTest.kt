@@ -20,7 +20,7 @@ class ForgeNeoForgeInstallerTest {
 
         val coordinate = ForgeNeoForgeInstaller.forgeCoordinate("1.20.1", metadata)
 
-        assertEquals("net/minecraftforge/forge", coordinate.groupPath)
+        assertEquals("net/minecraftforge", coordinate.groupPath)
         assertEquals("forge", coordinate.artifact)
         assertEquals("1.20.1-47.4.29", coordinate.version)
         assertEquals(
@@ -45,7 +45,7 @@ class ForgeNeoForgeInstallerTest {
             legacyMetadataXml = ""
         )
 
-        assertEquals("net/neoforged/neoforge", coordinate.groupPath)
+        assertEquals("net/neoforged", coordinate.groupPath)
         assertEquals("neoforge", coordinate.artifact)
         assertEquals("20.4.237", coordinate.version)
         assertTrue(coordinate.url.startsWith("https://maven.neoforged.net/releases/"))
@@ -66,7 +66,7 @@ class ForgeNeoForgeInstallerTest {
             legacyMetadataXml = legacy
         )
 
-        assertEquals("net/neoforged/forge", coordinate.groupPath)
+        assertEquals("net/neoforged", coordinate.groupPath)
         assertEquals("forge", coordinate.artifact)
         assertEquals("1.20.1-47.1.106", coordinate.version)
     }
