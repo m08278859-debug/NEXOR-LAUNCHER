@@ -60,6 +60,37 @@ active EGL context, tracks surface dimensions, and accepts touch/key events in
 a bounded queue. The diagnostics page drains that queue and displays the most
 recent event so the Android input path can be checked independently.
 
+## Microsoft account sign-in (Alpha 0.9.1)
+
+The Settings page now supports Microsoft's consumer-account Device Code Flow.
+The user enters the one-time code only on Microsoft's HTTPS sign-in page;
+NEXOR never asks for or stores a Microsoft password. The exchange follows
+Microsoft OAuth -> Xbox Live -> XSTS -> Minecraft Services, verifies the
+Minecraft entitlement and profile, and expands game account placeholders only
+from the returned session. Access and refresh tokens are encrypted at rest
+using an AES/GCM key held by Android Keystore. Refresh failures caused by
+temporary network/service errors do not erase the saved encrypted session.
+
+The launcher requires a Microsoft Application (client) ID configured for
+public-client Device Code Flow. Minecraft Services can separately reject an
+application registration with HTTP 403 until that registration has been
+approved for Minecraft API access. An OAuth sign-in alone is not proof of
+Minecraft Java entitlement; NEXOR checks the entitlement and profile APIs
+before marking the account connected. Family or Xbox account restrictions
+must be resolved through the account's official settings; NEXOR does not
+bypass them.
+
+## Android backend pipeline (Alpha 0.9.1)
+
+MinecraftLaunchBackend centralizes launch-plan inspection, Android native
+backend readiness checks, runtime validation and embedded-JVM preparation.
+AndroidMinecraftBackendRegistry identifies the selected LWJGL 2, GLFW or
+SDL3 generation, checks required ARM64 native libraries and explicitly blocks
+preparation until a matching Android window/input/audio adapter is shipped.
+This is an honest readiness gate, not a claim that the graphics adapters are
+already implemented. The existing EGL triangle page is still a graphics
+diagnostic and is not the Minecraft renderer.
+
 **Minecraft and mods are not yet playable.** The embedded JVM entry point is
 implemented in JNI, but it has not been validated on a real Android device and
 is not exposed as a Play action. The EGL diagnostics page still renders only a
