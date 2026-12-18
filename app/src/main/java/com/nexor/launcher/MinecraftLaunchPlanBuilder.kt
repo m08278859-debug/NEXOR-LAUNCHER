@@ -13,6 +13,7 @@ import java.io.File
 internal data class MinecraftLaunchPlan(
     val versionId: String,
     val javaMajor: Int,
+    val mainClass: String,
     val classpath: List<File>,
     val jvmArguments: List<String>,
     val gameArguments: List<String>,
@@ -47,6 +48,8 @@ internal object MinecraftLaunchPlanBuilder {
 
         val javaMajor = metadata.optJSONObject("javaVersion")?.optInt("majorVersion") ?: 8
         require(javaMajor in 8..99) { "Invalid Java major version" }
+        val mainClass = metadata.optString("mainClass").trim()
+        require(mainClass.matches(Regex("[A-Za-z0-9_.$]+"))) { "Invalid or missing Minecraft main class" }
 
         val assetIndex = metadata.optJSONObject("assetIndex")?.optString("id")
             ?.takeIf { it.isNotBlank() }
@@ -122,6 +125,7 @@ internal object MinecraftLaunchPlanBuilder {
         return MinecraftLaunchPlan(
             versionId = versionId,
             javaMajor = javaMajor,
+            mainClass = mainClass,
             classpath = classpath.distinctBy { it.canonicalPath },
             jvmArguments = jvmArguments,
             gameArguments = gameArguments,
