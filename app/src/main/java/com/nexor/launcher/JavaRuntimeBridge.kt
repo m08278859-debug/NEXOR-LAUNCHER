@@ -8,9 +8,8 @@ internal object JavaRuntimeBridge {
         System.loadLibrary("nexor_jvmbridge")
     }
 
-    external fun probe(
+    external fun validateRuntime(
         javaHome: String,
-        temporaryDirectory: String,
         dependencyDirectory: String
     ): String
 
