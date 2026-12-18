@@ -2,7 +2,7 @@
 
 An independent Android launcher project for Minecraft Java Edition.
 
-## Current status: Alpha 0.6.0 — mod manager and launch-plan preflight
+## Current status: Alpha 0.7.0 — Fabric profiles and mod manager
 
 The app loads the official Mojang Java Edition version manifest and downloads
 the selected version metadata, client JAR, compatible ordinary libraries,
@@ -67,7 +67,7 @@ It downloads a compatible JAR, checks the advertised file size and SHA-512,
 validates that the result is a readable ZIP/JAR archive, and stores it in an
 isolated profile folder:
 
-`minecraft/mods/<minecraft-version>/<loader>/`
+`profiles/<minecraft-version>/<loader>/mods/`
 
 Users can also import a local `.jar` using Android's system document picker.
 Imported archives are size-limited and checked as JAR/ZIP files before being
@@ -75,24 +75,33 @@ copied. The list supports enabling/disabling (renaming to
 `.jar.disabled`) and removing installed files. No broad storage permission
 is requested; imported files are copied into the app's private storage.
 
-**Important:** this milestone is a mod-file manager only. Fabric, Forge,
-NeoForge and Quilt installers, dependency resolution, and actual in-game mod
-loading are not implemented. Files in these profile folders are not yet
-loaded by Minecraft. Mod JARs are executable code; only import mods from
-sources you trust. Archive validation and hash verification do not constitute
-a malware scan.
+**Fabric profile installation (Alpha 0.7.0):** the Mods screen can now query
+Fabric Meta for a compatible stable loader, download the official client
+profile, merge it with the installed Mojang metadata, download the profile's
+Maven libraries, and create an isolated version entry under
+`versions/fabric-loader-<loader>-<minecraft>`. The corresponding game instance
+is isolated at `profiles/<minecraft>/fabric`, including its own `mods` folder.
+A preflight action builds the Fabric launch plan against this instance.
+
+This still does **not** execute Minecraft. Android-compatible LWJGL/GLFW,
+OpenGL compatibility, native library loading/extraction, JVM creation with the
+final classpath/options, and Microsoft/Xbox/Minecraft authentication are not
+connected. Forge, NeoForge and Quilt profile installers are also not connected.
+The new Fabric action installs and checks a profile; it does not start the game.
+Mod JARs are executable code; only import mods from sources you trust. Archive
+validation and hash verification do not constitute a malware scan.
 
 ## Next engine milestones
 
-1. Connect the diagnostic launch plan to the embedded JVM with safe class
-   loading, process arguments, logging paths and runtime lifecycle management.
-2. Implement the Android window/context adapter expected by the chosen
-   LWJGL-compatible layer, including lifecycle, input and audio.
+1. Implement Android-compatible LWJGL/GLFW and OpenGL compatibility, including
+   the window, rendering, input, audio and native library lifecycle.
+2. Connect the complete launch plan to HotSpot at VM creation with the exact
+   classpath, JVM/game arguments, working directory and native paths.
 3. Add Microsoft/Xbox/Minecraft sign-in without collecting or storing account
    passwords.
-4. Validate Java 17/21 and the graphics/input path on physical ARM64 devices.
-5. Launch and test an unmodified vanilla release before enabling its Play
-   button; add Fabric/Forge/NeoForge only afterwards.
+4. Validate vanilla and Fabric profiles on physical ARM64 devices.
+5. Add Forge, NeoForge and Quilt installers after Fabric and vanilla launch
+   work end-to-end.
 
 ## Design rules
 
