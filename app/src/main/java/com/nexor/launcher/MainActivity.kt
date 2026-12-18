@@ -61,6 +61,10 @@ private enum class Page(val label: String) {
     HOME("Главная"), VERSIONS("Версии"), MODS("Моды"), SETTINGS("Настройки"), GRAPHICS_TEST("Тест графики")
 }
 
+private enum class ModsSection(val label: String) {
+    CATALOG("Каталог"), INSTALLED("Установлено"), LOADER("Загрузчик")
+}
+
 @Composable
 private fun NexorApp() {
     var page by remember { mutableStateOf(Page.HOME) }
@@ -669,14 +673,16 @@ private fun ModsPage(
         "quilt" to "Quilt"
     )
     var loader by remember { mutableStateOf("fabric") }
+    var section by remember { mutableStateOf(ModsSection.CATALOG) }
     var query by remember { mutableStateOf("") }
     var results by remember { mutableStateOf(emptyList<ModrinthProject>()) }
     var installed by remember(version, loader) {
         mutableStateOf(ModsStore.list(gameDirectory, version, loader))
     }
     var busyAction by remember { mutableStateOf("") }
+    var searchHasMore by remember { mutableStateOf(false) }
     var status by remember {
-        mutableStateOf("Поиск по Modrinth и импорт JAR-файлов с устройства.")
+        mutableStateOf("Каталог Modrinth: совместимые моды для выбранной версии и загрузчика.")
     }
     var pendingRemoval by remember { mutableStateOf<InstalledMod?>(null) }
     var fabricProfileId by remember(version) {
@@ -767,6 +773,35 @@ private fun ModsPage(
         }
     }
 
+    LaunchedEffect(version, loader) {
+        installed = withContext(Dispatchers.IO) { ModsStore.list(gameDirectory, version, loader) }
+        results = emptyList()
+        searchHasMore = false
+        status = "Выбрано: Minecraft " + version + " · " + loader + ". Каталог готов к поиску."
+    }
+
+    fun searchMods(loadMore: Boolean = false) {
+        if (busyAction.isNotEmpty() || (loadMore && !searchHasMore)) return
+        val offset = if (loadMore) results.size else 0
+        scope.launch {
+            busyAction = if (loadMore) "search-more" else "search"
+            status = if (loadMore) "Загружаем следующую страницу Modrinth…" else "Ищем совместимые моды на Modrinth…"
+            try {
+                val page = withContext(Dispatchers.IO) {
+                    ModrinthApi.search(query, version, loader, offset)
+                }
+                results = if (loadMore) (results + page).distinctBy { it.projectId } else page
+                searchHasMore = page.size == 20
+                status = if (results.isEmpty()) "Совместимых модов не найдено."
+                    else "Показано результатов: " + results.size
+            } catch (error: Exception) {
+                status = "Поиск не выполнен: " + (error.message ?: error.javaClass.simpleName)
+            } finally {
+                busyAction = ""
+            }
+        }
+    }
+
     val filePicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri ->
@@ -831,6 +866,18 @@ private fun ModsPage(
                 }
             }
         }
+        TabRow(selectedTabIndex = section.ordinal, containerColor = Night) {
+            ModsSection.entries.forEach { tab ->
+                Tab(
+                    selected = section == tab,
+                    onClick = { section = tab },
+                    text = { Text(tab.label, fontSize = 11.sp) },
+                    selectedContentColor = Green,
+                    unselectedContentColor = Muted
+                )
+            }
+        }
+        if (section == ModsSection.LOADER) {
         if (loader == "fabric") {
             Spacer(Modifier.height(8.dp))
             Button(
@@ -870,6 +917,8 @@ private fun ModsPage(
                 fontSize = 10.sp
             )
         }
+        }
+        if (section == ModsSection.INSTALLED) {
         Spacer(Modifier.height(8.dp))
         OutlinedButton(
             onClick = {
@@ -884,6 +933,8 @@ private fun ModsPage(
             Spacer(Modifier.width(8.dp))
             Text("ДОБАВИТЬ .JAR С ТЕЛЕФОНА")
         }
+        }
+        if (section == ModsSection.CATALOG) {
         Spacer(Modifier.height(8.dp))
         OutlinedTextField(
             value = query,
@@ -902,22 +953,7 @@ private fun ModsPage(
         )
         Spacer(Modifier.height(6.dp))
         Button(
-            onClick = {
-                scope.launch {
-                    busyAction = "search"
-                    status = "Ищем совместимые моды на Modrinth…"
-                    try {
-                        results = withContext(Dispatchers.IO) {
-                            ModrinthApi.search(query, version, loader)
-                        }
-                        status = "Найдено совместимых проектов: ${results.size}"
-                    } catch (error: Exception) {
-                        status = "Поиск не выполнен: ${error.message ?: error.javaClass.simpleName}"
-                    } finally {
-                        busyAction = ""
-                    }
-                }
-            },
+            onClick = { searchMods(false) },
             enabled = busyAction.isEmpty(),
             modifier = Modifier.fillMaxWidth(),
             colors = ButtonDefaults.buttonColors(containerColor = Green, contentColor = Night)
@@ -929,7 +965,8 @@ private fun ModsPage(
                 Icon(Icons.Default.Search, contentDescription = null)
                 Spacer(Modifier.width(8.dp))
             }
-            Text("НАЙТИ МОДЫ")
+            Text(if (query.isBlank()) "ПОКАЗАТЬ ПОПУЛЯРНЫЕ МОДЫ" else "НАЙТИ МОДЫ")
+        }
         }
         Text(status, color = Muted, fontSize = 11.sp, modifier = Modifier.padding(vertical = 7.dp))
         Text("Путь: profiles/$version/$loader/mods", color = Muted, fontSize = 10.sp)
@@ -938,6 +975,7 @@ private fun ModsPage(
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
+            if (section == ModsSection.INSTALLED) {
             item {
                 Text("УСТАНОВЛЕНО (${installed.size})", color = Green, fontSize = 10.sp, fontWeight = FontWeight.Bold)
             }
@@ -994,6 +1032,8 @@ private fun ModsPage(
                     }
                 }
             }
+            }
+            if (section == ModsSection.CATALOG) {
             item {
                 Spacer(Modifier.height(4.dp))
                 Text("MODRINTH", color = Green, fontSize = 10.sp, fontWeight = FontWeight.Bold)
@@ -1047,13 +1087,30 @@ private fun ModsPage(
                     }
                 }
             }
+            if (searchHasMore && results.isNotEmpty()) {
+                item {
+                    OutlinedButton(
+                        onClick = { searchMods(true) },
+                        enabled = busyAction.isEmpty(),
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = Green)
+                    ) {
+                        if (busyAction == "search-more") {
+                            CircularProgressIndicator(modifier = Modifier.size(16.dp), color = Green, strokeWidth = 2.dp)
+                            Spacer(Modifier.width(8.dp))
+                        }
+                        Text("ЗАГРУЗИТЬ ЕЩЁ")
+                    }
+                }
+            }
             item {
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    "Важно: менеджер сохраняет и проверяет JAR, но Fabric-профиль теперь можно установить и проверить. Для запуска игры нужны действительный сеанс Minecraft и Android-графический адаптер.",
+                    "Моды — исполняемый код. Загрузка проверяет HTTPS, размер, SHA-512 и структуру JAR, но не гарантирует безопасность кода. Офлайн-профиль NEXOR не требует Microsoft-входа; графический backend Minecraft всё ещё не готов.",
                     color = Muted,
                     fontSize = 10.sp
                 )
+            }
             }
         }
     }
