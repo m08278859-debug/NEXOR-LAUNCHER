@@ -801,6 +801,9 @@ private fun ModsPage(version: String, gameDirectory: File, playerName: String) {
                         gameDirectory = gameDirectory,
                         runtimeHome = JavaRuntimeManager.runtimeHome(context.filesDir, runtimeMajorForProfile),
                         playerName = playerName,
+                        session = accountSession?.takeIf {
+                            it.expiresAtEpochSeconds > System.currentTimeMillis() / 1000L
+                        },
                         instanceDirectory = File(gameDirectory, "profiles/$version/fabric")
                     )
                 }
