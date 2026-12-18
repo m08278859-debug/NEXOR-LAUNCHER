@@ -194,7 +194,7 @@ private fun NexorApp() {
                 val absentLibraries = plan.missingLibraries.take(4).joinToString(", ")
                 val absentFiles = plan.missingFiles.take(4).joinToString(", ")
                 planStatus = buildString {
-                    append("План собран: Java ${plan.javaMajor}, главный класс ${plan.mainClass}, ")
+                    append("План собран: Java ${plan.javaMajor}, движок ${plan.windowingBackend.displayName}, главный класс ${plan.mainClass}, ")
                     append("classpath-файлов: ${plan.classpath.size}, отсутствует библиотек: ${plan.missingLibraries.size}, ")
                     append("недостающих файлов: ${plan.missingFiles.size}, ресурсов: ${plan.missingAssetObjects}, ")
                     append("отфильтровано библиотек: ${plan.skippedLibraries}. ")
@@ -680,7 +680,7 @@ private fun ModsPage(version: String, gameDirectory: File, playerName: String) {
                     }
                 }
                 status = buildString {
-                    append("Профиль готов: ${plan.mainClass}; Java ${plan.javaMajor}; библиотек в classpath: ${plan.classpath.size}. ")
+                    append("Профиль готов: ${plan.mainClass}; Java ${plan.javaMajor}; движок: ${plan.windowingBackend.displayName}; библиотек в classpath: ${plan.classpath.size}. ")
                     append("Не хватает библиотек: ${plan.missingLibraries.size}; файлов: ${plan.missingFiles.size}; ресурсов: ${plan.missingAssetObjects}. ")
                     if (plan.unresolvedPlaceholders.isNotEmpty()) {
                         append("Незаполненные параметры: ${plan.unresolvedPlaceholders.joinToString(", ")}. ")
