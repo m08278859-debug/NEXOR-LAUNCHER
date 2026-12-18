@@ -75,11 +75,15 @@ class MinecraftInstallerLegacyArtifactTest {
         val nativeArtifact = installer.legacyArtifact(
             JSONObject("""{"name":"org.example:demo:1.2:natives-windows"}""")
         )
+        val windowsNativeArtifact = installer.legacyArtifact(
+            JSONObject("""{"name":"org.lwjgl.lwjgl:lwjgl-platform:2.9.1:windows-natives"}""")
+        )
         val traversalArtifact = installer.legacyArtifact(
             JSONObject("""{"name":"org.example..evil:demo:1.2"}""")
         )
 
         assertNull(nativeArtifact)
+        assertNull(windowsNativeArtifact)
         assertNull(traversalArtifact)
     }
 }
