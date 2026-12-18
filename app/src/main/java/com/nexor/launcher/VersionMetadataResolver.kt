@@ -55,7 +55,9 @@ internal object VersionMetadataResolver {
             "Cannot create inherited version directory"
         }
         val parentFile = File(parentDirectory, "$parentId.json")
-        val parentMetadata = JSONObject(MojangVersionCatalog.readText(parentVersion.url))
+        val parentMetadata = JSONObject(
+            MojangVersionCatalog.readText(parentVersion.url, parentVersion.sha1)
+        )
         parentFile.writeText(parentMetadata.toString(2), Charsets.UTF_8)
 
         val resolvedParent = resolveRecursive(
