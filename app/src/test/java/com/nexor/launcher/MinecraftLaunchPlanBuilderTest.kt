@@ -194,26 +194,7 @@ class MinecraftLaunchPlanBuilderTest {
               "mainClass":"net.fabricmc.loader.impl.launch.knot.KnotClient",
               "arguments":{
                 "jvm":["-Xmx2G"],
-                "game":["--gameDir","\${game_directory}"]
-              }
-            }
-            """.trimIndent()
-        )
-
-        val plan = MinecraftLaunchPlanBuilder.build(
-            versionId = versionId,
-            metadata = metadata,
-            gameDirectory = game,
-            runtimeHome = temporaryFolder.newFolder("java"),
-            instanceDirectory = instance
-        )
-
-        assertEquals(instance.canonicalPath, plan.gameArguments[1])
-        assertTrue(plan.isMetadataComplete)
-    }
-
-}
- }{game_directory}"]
+                "game":["--gameDir","${'$'}{game_directory}"]
               }
             }
             """.trimIndent()
