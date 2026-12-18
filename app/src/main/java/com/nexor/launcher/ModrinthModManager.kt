@@ -356,7 +356,7 @@ object ModrinthApi {
             readTimeout = 60_000
             requestMethod = "GET"
             instanceFollowRedirects = true
-            setRequestProperty("User-Agent", "NEXOR-Launcher/0.6.0 (com.nexor.launcher)")
+            setRequestProperty("User-Agent", "NEXOR-Launcher/0.7.0 (com.nexor.launcher)")
             setRequestProperty("Accept", "application/java-archive, application/octet-stream")
         }
         try {
@@ -415,7 +415,7 @@ object ModrinthApi {
             readTimeout = 25_000
             requestMethod = "GET"
             instanceFollowRedirects = true
-            setRequestProperty("User-Agent", "NEXOR-Launcher/0.6.0 (com.nexor.launcher)")
+            setRequestProperty("User-Agent", "NEXOR-Launcher/0.7.0 (com.nexor.launcher)")
             setRequestProperty("Accept", "application/json")
         }
         try {
