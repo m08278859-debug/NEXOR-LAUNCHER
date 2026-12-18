@@ -25,6 +25,7 @@ constexpr size_t kMaxInputEvents = 1024;
 namespace {
 std::mutex gMutex;
 JavaVM* gJavaVm = nullptr;
+CreateJavaVmFn gCreateJavaVm = nullptr;
 void* gJvmLibrary = nullptr;
 std::string gJavaHome;
 std::vector<void*> gDependencyLibraries;
