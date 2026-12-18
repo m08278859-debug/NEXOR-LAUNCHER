@@ -119,7 +119,7 @@ class MinecraftLaunchConfigurationBuilderTest {
     }
 
     @Test
-    fun refusesToBuildWhenAuthenticationArgumentsRemainUnresolved() {
+    fun refusesToBuildWhenAnUnsupportedPlaceholderRemainsUnresolved() {
         val root = temporaryFolder.newFolder("game")
         val versionId = "1.20.1"
         val versionDirectory = File(root, "versions/$versionId").apply { mkdirs() }
@@ -138,7 +138,7 @@ class MinecraftLaunchConfigurationBuilderTest {
               "mainClass":"net.minecraft.client.main.Main",
               "arguments":{
                 "jvm":["-Xmx1G"],
-                "game":["--accessToken","${'$'}{auth_access_token}"]
+                "game":["--accessToken","${'$'}{unsupported_future_placeholder}"]
               }
             }
             """.trimIndent()
