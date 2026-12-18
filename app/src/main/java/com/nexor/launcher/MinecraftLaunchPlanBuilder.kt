@@ -286,7 +286,7 @@ internal object MinecraftLaunchPlanBuilder {
         val classifier = parts.getOrNull(3).orEmpty()
         val extension = coordinateAndExtension.getOrNull(1)?.takeIf { it.isNotBlank() } ?: "jar"
         if (!extension.matches(Regex("[A-Za-z0-9]{1,10}"))) return null
-        if (classifier.startsWith("natives")) return null
+        if (classifier.contains("natives", ignoreCase = true)) return null
         if (listOf(group, artifact, version, classifier).any {
                 it.contains("..") || it.contains('/') || it.contains('\\')
             }) return null
