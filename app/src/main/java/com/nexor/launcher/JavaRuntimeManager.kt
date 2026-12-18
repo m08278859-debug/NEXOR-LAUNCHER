@@ -95,8 +95,8 @@ object JavaRuntimeManager {
     fun runtimeMajorFor(requiredJavaMajor: Int): Int? = when (requiredJavaMajor) {
         in 1..8 -> 8
         in 9..17 -> 17
-        in 21..24 -> 21
-        25 -> 25
+        in 18..21 -> 21
+        in 22..25 -> 25
         else -> null
     }
 
