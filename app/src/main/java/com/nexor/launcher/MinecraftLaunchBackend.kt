@@ -1,0 +1,141 @@
+package com.nexor.launcher
+
+import java.io.File
+
+/**
+ * Explicit capability report for each Minecraft windowing generation.
+ *
+ * The registry intentionally reports adapters as unavailable until NEXOR
+ * ships and tests its own Android-native implementation. Merely copying
+ * desktop LWJGL jars or finding a .so file is not proof that an Android
+ * surface, input and audio adapter is usable.
+ */
+internal data class AndroidBackendReport(
+    val backend: MinecraftWindowingBackend,
+    val requiredLibraries: List<String>,
+    val missingLibraries: List<String>,
+    val invalidLibraries: List<String>,
+    val adapterImplemented: Boolean,
+    val message: String
+) {
+    val isReady: Boolean
+        get() = adapterImplemented &&
+            missingLibraries.isEmpty() &&
+            invalidLibraries.isEmpty()
+}
+
+internal object AndroidMinecraftBackendRegistry {
+    fun inspect(
+        backend: MinecraftWindowingBackend,
+        nativeLibraryDirectory: File
+    ): AndroidBackendReport {
+        val required = when (backend) {
+            MinecraftWindowingBackend.LEGACY_LWJGL2 -> listOf(
+                "liblwjgl.so",
+                "liblwjgl_util.so",
+                "libopenal.so"
+            )
+            MinecraftWindowingBackend.GLFW -> listOf(
+                "liblwjgl.so",
+                "liblwjgl_opengl.so",
+                "liblwjgl_glfw.so",
+                "libglfw.so",
+                "liblwjgl_openal.so",
+                "libopenal.so",
+                "liblwjgl_stb.so"
+            )
+            MinecraftWindowingBackend.SDL3 -> listOf(
+                "libSDL3.so",
+                "liblwjgl.so",
+                "liblwjgl_opengl.so",
+                "liblwjgl_stb.so",
+                "liblwjgl_vma.so",
+                "libshaderc.so",
+                "libspirv-cross.so",
+                "libfreetype.so",
+                "libopenal.so"
+            )
+            MinecraftWindowingBackend.UNKNOWN -> emptyList()
+        }
+        val directory = nativeLibraryDirectory.canonicalFile
+        val missing = required.filterNot { File(directory, it).isFile }
+        val invalid = required.mapNotNull { name ->
+            val file = File(directory, name)
+            if (!file.isFile) null else runCatching {
+                AndroidElfVerifier.requireArm64SharedLibrary(file)
+            }.exceptionOrNull()?.let { "$name: ${it.message ?: "неверный ELF"}" }
+        }
+
+        // There is currently no registered Android window/input/audio adapter.
+        // Keep this false until the matching implementation is shipped and tested.
+        val implemented = false
+        val message = when {
+            backend == MinecraftWindowingBackend.UNKNOWN ->
+                "Не удалось определить графический API игры."
+            backend == MinecraftWindowingBackend.LEGACY_LWJGL2 ->
+                "Android-адаптер LWJGL 2 (окно, OpenGL, ввод и звук) ещё не реализован."
+            backend == MinecraftWindowingBackend.GLFW ->
+                "Android-адаптер LWJGL 3 + GLFW (окно, OpenGL, ввод и звук) ещё не подключён."
+            backend == MinecraftWindowingBackend.SDL3 ->
+                "SDL3 Android glue, Vulkan/OpenGL, ввод и звук ещё не интегрированы."
+            else -> "Android-графический backend недоступен."
+        }
+
+        return AndroidBackendReport(
+            backend = backend,
+            requiredLibraries = required,
+            missingLibraries = missing,
+            invalidLibraries = invalid,
+            adapterImplemented = implemented,
+            message = message
+        )
+    }
+
+    fun requireReady(report: AndroidBackendReport) {
+        val details = buildList {
+            if (report.missingLibraries.isNotEmpty()) {
+                add("нет библиотек: ${report.missingLibraries.joinToString()}")
+            }
+            if (report.invalidLibraries.isNotEmpty()) {
+                add("неверные ELF: ${report.invalidLibraries.joinToString()}")
+            }
+            if (!report.adapterImplemented) add(report.message)
+        }
+        check(report.isReady) {
+            "Minecraft backend ${report.backend.displayName} не готов: ${details.joinToString("; ")}"
+        }
+    }
+}
+
+/**
+ * The launch pipeline owns validation and JVM preparation; the platform
+ * adapter must later provide the GL thread and Android surface before the
+ * existing EmbeddedMinecraftLauncher.runOnCurrentThread() can be called.
+ */
+internal object MinecraftLaunchBackend {
+    fun inspect(
+        plan: MinecraftLaunchPlan,
+        nativeLibraryDirectory: File
+    ): AndroidBackendReport = AndroidMinecraftBackendRegistry.inspect(
+        plan.windowingBackend,
+        nativeLibraryDirectory
+    )
+
+    suspend fun prepare(
+        plan: MinecraftLaunchPlan,
+        runtimeHome: File,
+        gameRoot: File,
+        nativeLibraryDirectory: File,
+        dependencyDirectory: File
+    ): PreparedMinecraftLaunch {
+        val report = inspect(plan, nativeLibraryDirectory)
+        AndroidMinecraftBackendRegistry.requireReady(report)
+        val configuration = MinecraftLaunchConfigurationBuilder.build(
+            plan = plan,
+            runtimeHome = runtimeHome,
+            gameRoot = gameRoot,
+            nativeLibraryDirectory = nativeLibraryDirectory
+        )
+        return EmbeddedMinecraftLauncher.prepare(configuration, dependencyDirectory)
+    }
+}
