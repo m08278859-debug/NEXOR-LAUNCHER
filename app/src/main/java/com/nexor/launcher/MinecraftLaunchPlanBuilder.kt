@@ -18,10 +18,11 @@ internal data class MinecraftLaunchPlan(
     val jvmArguments: List<String>,
     val gameArguments: List<String>,
     val unresolvedPlaceholders: Set<String>,
+    val missingLibraries: List<String>,
     val skippedLibraries: Int
 ) {
     val isMetadataComplete: Boolean
-        get() = unresolvedPlaceholders.isEmpty()
+        get() = unresolvedPlaceholders.isEmpty() && missingLibraries.isEmpty()
 }
 
 internal object MinecraftLaunchPlanBuilder {
@@ -64,18 +65,35 @@ internal object MinecraftLaunchPlanBuilder {
             "natives_directory" to nativesDirectory.absolutePath,
             "library_directory" to File(root, "libraries").absolutePath,
             "launcher_name" to "NEXOR",
-            "launcher_version" to "0.5.0",
+            "launcher_version" to "0.5.1",
+            "version_type" to metadata.optString("type").ifBlank { "release" },
             "classpath_separator" to File.pathSeparator,
             "classpath" to ""
         )
         playerName?.let { values["auth_player_name"] = it }
         playerUuid?.let { values["auth_uuid"] = it }
         accessToken?.let { values["auth_access_token"] = it }
+        if (!playerUuid.isNullOrBlank() && !accessToken.isNullOrBlank()) {
+            values["auth_session"] = "token:$accessToken:$playerUuid"
+        }
+        val loggingFile = metadata.optJSONObject("logging")?.optJSONObject("client")
+            ?.optJSONObject("file")
+        val loggingId = loggingFile?.optString("id")?.takeIf { it.isNotBlank() }
+        if (loggingId != null) {
+            require(loggingId.matches(Regex("[A-Za-z0-9._-]{1,120}"))) {
+                "Invalid logging configuration id"
+            }
+            values["path"] = safeChild(
+                File(root, "assets/log_configs"),
+                loggingId
+            ).absolutePath
+        }
         width?.takeIf { it > 0 }?.let { values["resolution_width"] = it.toString() }
         height?.takeIf { it > 0 }?.let { values["resolution_height"] = it.toString() }
 
         val libraries = metadata.optJSONArray("libraries")
         val classpath = mutableListOf<File>()
+        val missingLibraries = mutableListOf<String>()
         var skippedLibraries = 0
         if (libraries != null) {
             for (index in 0 until libraries.length()) {
@@ -93,7 +111,11 @@ internal object MinecraftLaunchPlanBuilder {
                     continue
                 }
                 val artifact = safeChild(File(root, "libraries"), artifactPath)
-                if (artifact.isFile) classpath.add(artifact) else skippedLibraries++
+                if (artifact.isFile) {
+                    classpath.add(artifact)
+                } else {
+                    missingLibraries.add(library.optString("name").ifBlank { artifactPath })
+                }
             }
         }
 
@@ -130,6 +152,7 @@ internal object MinecraftLaunchPlanBuilder {
             jvmArguments = jvmArguments,
             gameArguments = gameArguments,
             unresolvedPlaceholders = unresolved,
+            missingLibraries = missingLibraries,
             skippedLibraries = skippedLibraries
         )
     }
@@ -185,7 +208,7 @@ internal object MinecraftLaunchPlanBuilder {
         val raw = listOf(
             "-Djava.library.path=${nativesDirectory.absolutePath}",
             "-Dminecraft.launcher.brand=NEXOR",
-            "-Dminecraft.launcher.version=0.5.0",
+            "-Dminecraft.launcher.version=0.5.1",
             "-cp",
             classpath.joinToString(File.pathSeparator) { it.absolutePath }
         )
