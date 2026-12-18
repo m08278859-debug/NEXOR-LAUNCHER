@@ -29,6 +29,12 @@ internal object JavaRuntimeBridge {
     /** Returns EGL display, context, draw surface, width and height for the current GL thread. */
     external fun currentEglHandles(): LongArray
 
+    /** Rebinds the captured EGL context on the calling GL thread. */
+    external fun makeCapturedEglContextCurrent(): Boolean
+
+    /** Swaps the captured EGL draw surface on the current render thread. */
+    external fun swapCapturedEglBuffers(): Boolean
+
     external fun updateGraphicsSurfaceSize(width: Int, height: Int)
     external fun pushTouchEvent(action: Int, x: Float, y: Float, pointerId: Int)
     external fun pushKeyEvent(keyCode: Int, action: Int)
