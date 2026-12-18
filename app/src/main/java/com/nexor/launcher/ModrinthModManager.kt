@@ -72,7 +72,7 @@ object ModsStore {
         val directory = modsDirectory(gameDirectory, gameVersion, loader)
         val fileName = safeJarName(originalName)
         val destination = uniqueDestination(directory, fileName)
-        val temporary = File(directory, ".\${destination.name}.part")
+        val temporary = File(directory, ".${destination.name}.part")
         try {
             copyLimited(input, temporary)
             verifyJar(temporary)
@@ -105,14 +105,14 @@ object ModsStore {
         val file = mod.file.canonicalFile
         val parent = file.parentFile?.canonicalFile
             ?: throw IllegalArgumentException("Некорректный файл мода")
-        require(parent.path.contains("\${File.separator}mods\${File.separator}")) {
+        require(parent.path.contains("${File.separator}mods${File.separator}")) {
             "Можно удалять только файлы из папки mods"
         }
         check(file.isFile && file.delete()) { "Не удалось удалить мод" }
     }
 
     private fun safeJarName(value: String): String {
-        val leaf = value.substringAfterLast('/').substringAfterLast('\\\\')
+        val leaf = value.substringAfterLast('/').substringAfterLast('\\')
             .replace(Regex("[^A-Za-z0-9._+() -]"), "_")
             .trim()
             .trim('.')
@@ -172,8 +172,8 @@ object ModrinthApi {
             .put(JSONArray().put("project_type:mod"))
             .put(JSONArray().put("versions:$gameVersion"))
             .put(JSONArray().put("categories:$loader"))
-        val queryPart = if (query.isBlank()) "" else "&query=\${encode(query.trim().take(80))}"
-        val address = "$API/search?facets=\${encode(facets.toString())}&limit=20&index=relevance$queryPart"
+        val queryPart = if (query.isBlank()) "" else "&query=${encode(query.trim().take(80))}"
+        val address = "$API/search?facets=${encode(facets.toString())}&limit=20&index=relevance$queryPart"
         val response = JSONObject(getText(address))
         val hits = response.optJSONArray("hits") ?: JSONArray()
         buildList {
@@ -205,9 +205,9 @@ object ModrinthApi {
         require(gameVersion.matches(Regex("[A-Za-z0-9._-]{1,80}"))) { "Недопустимая версия Minecraft" }
         require(loader in setOf("fabric", "forge", "neoforge", "quilt")) { "Неизвестный загрузчик" }
 
-        val versionsUrl = "$API/project/\${encode(project.projectId)}/version" +
-            "?game_versions=\${encode(JSONArray().put(gameVersion).toString())}" +
-            "&loaders=\${encode(JSONArray().put(loader).toString())}"
+        val versionsUrl = "$API/project/${encode(project.projectId)}/version" +
+            "?game_versions=${encode(JSONArray().put(gameVersion).toString())}" +
+            "&loaders=${encode(JSONArray().put(loader).toString())}"
         val versions = JSONArray(getText(versionsUrl))
         val compatible = (0 until versions.length())
             .mapNotNull { versions.optJSONObject(it) }
@@ -242,7 +242,7 @@ object ModrinthApi {
 
         val directory = ModsStore.modsDirectory(gameDirectory, gameVersion, loader)
         val destination = uniqueDestination(directory, safeJarName(fileName))
-        val temporary = File(directory, ".\${destination.name}.part")
+        val temporary = File(directory, ".${destination.name}.part")
         try {
             downloadVerified(address, temporary, expectedSize, expectedSha512)
             ModsStore.verifyJar(temporary)
@@ -265,7 +265,7 @@ object ModrinthApi {
     }
 
     private fun safeJarName(value: String): String {
-        val leaf = value.substringAfterLast('/').substringAfterLast('\\\\')
+        val leaf = value.substringAfterLast('/').substringAfterLast('\\')
             .replace(Regex("[^A-Za-z0-9._+() -]"), "_")
             .trim().trim('.').take(110)
         require(leaf.lowercase(Locale.ROOT).endsWith(".jar") && leaf.length > 4) {
