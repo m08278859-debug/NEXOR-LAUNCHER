@@ -172,16 +172,13 @@ object ModrinthApi {
     private const val MAX_RESPONSE_BYTES = 4 * 1024 * 1024
     private const val MAX_MOD_BYTES = 150L * 1024L * 1024L
 
-    fun search(query: String, gameVersion: String, loader: String): List<ModrinthProject> {
-        require(gameVersion.matches(Regex("[A-Za-z0-9._-]{1,80}"))) { "Недопустимая версия Minecraft" }
-        require(loader in setOf("fabric", "forge", "neoforge", "quilt")) { "Неизвестный загрузчик" }
-        val facets = JSONArray()
-            .put(JSONArray().put("project_type:mod"))
-            .put(JSONArray().put("versions:$gameVersion"))
-            .put(JSONArray().put("categories:$loader"))
-        val queryPart = if (query.isBlank()) "" else "&query=${encode(query.trim().take(80))}"
-        val address = "$API/search?facets=${encode(facets.toString())}&limit=20&index=relevance$queryPart"
-        val response = JSONObject(getText(address))
+    fun search(
+        query: String,
+        gameVersion: String,
+        loader: String,
+        offset: Int = 0
+    ): List<ModrinthProject> {
+        val response = JSONObject(getText(buildSearchUrl(query, gameVersion, loader, offset)))
         val hits = response.optJSONArray("hits") ?: JSONArray()
         return buildList {
             for (index in 0 until hits.length()) {
@@ -202,23 +199,50 @@ object ModrinthApi {
         }
     }
 
+    /**
+     * Kept pure and visible to unit tests so the facet/query/offset contract
+     * can be checked without making a network request.
+     */
+    internal fun buildSearchUrl(
+        query: String,
+        gameVersion: String,
+        loader: String,
+        offset: Int = 0
+    ): String {
+        require(gameVersion.matches(Regex("[A-Za-z0-9._-]{1,80}"))) { "Недопустимая версия Minecraft" }
+        require(loader in setOf("fabric", "forge", "neoforge", "quilt")) { "Неизвестный загрузчик" }
+        require(offset in 0..100_000) { "Недопустимое смещение каталога" }
+        val facets = JSONArray()
+            .put(JSONArray().put("project_type:mod"))
+            .put(JSONArray().put("versions:$gameVersion"))
+            .put(JSONArray().put("categories:$loader"))
+        val index = if (query.isBlank()) "downloads" else "relevance"
+        val queryPart = if (query.isBlank()) "" else "&query=${encode(query.trim().take(80))}"
+        return "$API/search?facets=${encode(facets.toString())}&limit=20&index=$index&offset=$offset$queryPart"
+    }
+
     fun downloadAndInstall(
         project: ModrinthProject,
         gameDirectory: File,
         gameVersion: String,
-        loader: String
+        loader: String,
+        onProgress: (String) -> Unit = {}
     ): ModInstallResult {
         require(project.projectId.matches(Regex("[A-Za-z0-9]{4,64}"))) { "Некорректный ID проекта" }
         require(gameVersion.matches(Regex("[A-Za-z0-9._-]{1,80}"))) { "Недопустимая версия Minecraft" }
         require(loader in setOf("fabric", "forge", "neoforge", "quilt")) { "Неизвестный загрузчик" }
 
         val installed = mutableListOf<InstalledMod>()
-        val visitedProjects = linkedSetOf<String>()
+        val installedByProject = linkedMapOf<String, InstalledMod>()
+        val resolvingProjects = linkedSetOf<String>()
+        val newlyCreatedFiles = mutableListOf<File>()
 
         fun installProject(projectId: String, preferredVersionId: String? = null): InstalledMod? {
             require(projectId.matches(Regex("[A-Za-z0-9]{4,64}"))) { "Некорректный ID зависимости Modrinth" }
-            if (!visitedProjects.add(projectId)) return installed.lastOrNull { it.file.nameWithoutExtension.contains(projectId) }
-
+            installedByProject[projectId]?.let { return it }
+            // Cyclic dependency edges do not trigger duplicate downloads.
+            if (!resolvingProjects.add(projectId)) return null
+            try {
             val selected = findCompatibleVersion(projectId, gameVersion, loader, preferredVersionId)
             val dependencies = selected.optJSONArray("dependencies") ?: JSONArray()
             for (index in 0 until dependencies.length()) {
@@ -272,20 +296,33 @@ object ModrinthApi {
             val destination = uniqueDestination(directory, safeName)
             val temporary = File(directory, ".${destination.name}.part")
             try {
-                downloadVerified(address, temporary, expectedSize, expectedSha512)
+                onProgress("Скачиваем $fileName…")
+                downloadVerified(address, temporary, expectedSize, expectedSha512) { received, total ->
+                    onProgress("Скачиваем $fileName: ${formatProgressBytes(received)} / ${formatProgressBytes(total)}")
+                }
                 ModsStore.verifyJar(temporary)
                 check(temporary.renameTo(destination)) { "Не удалось завершить установку мода" }
+                newlyCreatedFiles += destination
                 val installedMod = InstalledMod(destination, enabled = true, sizeBytes = destination.length())
                 installed.add(installedMod)
+                installedByProject[projectId] = installedMod
                 return installedMod
             } finally {
                 if (temporary.exists()) temporary.delete()
             }
+            } finally {
+                resolvingProjects.remove(projectId)
+            }
         }
 
-        val root = installProject(project.projectId)
-            ?: throw IllegalStateException("Не удалось установить основной мод")
-        return ModInstallResult(root, installed.toList())
+        try {
+            val root = installProject(project.projectId)
+                ?: throw IllegalStateException("Не удалось установить основной мод")
+            return ModInstallResult(root, installed.toList())
+        } catch (error: Exception) {
+            newlyCreatedFiles.asReversed().forEach { runCatching { it.delete() } }
+            throw error
+        }
     }
 
     private fun findCompatibleVersion(
@@ -349,7 +386,13 @@ object ModrinthApi {
         return leaf
     }
 
-    private fun downloadVerified(address: String, destination: File, expectedSize: Long, expectedSha512: String) {
+    private fun downloadVerified(
+        address: String,
+        destination: File,
+        expectedSize: Long,
+        expectedSha512: String,
+        onProgress: (Long, Long) -> Unit = { _, _ -> }
+    ) {
         require(address.startsWith("https://")) { "Разрешены только HTTPS-загрузки" }
         val connection = (URL(address).openConnection() as HttpURLConnection).apply {
             connectTimeout = 20_000
@@ -373,6 +416,7 @@ object ModrinthApi {
             }
             val digest = MessageDigest.getInstance("SHA-512")
             var total = 0L
+            var lastProgress = 0L
             connection.inputStream.use { input ->
                 FileOutputStream(destination).buffered().use { output ->
                     val buffer = ByteArray(32 * 1024)
@@ -383,6 +427,10 @@ object ModrinthApi {
                         require(total <= MAX_MOD_BYTES && total <= expectedSize) { "Загружаемый файл превышает заявленный размер" }
                         digest.update(buffer, 0, count)
                         output.write(buffer, 0, count)
+                        if (total - lastProgress >= 1024L * 1024L || total == expectedSize) {
+                            onProgress(total, expectedSize)
+                            lastProgress = total
+                        }
                     }
                 }
             }
@@ -394,6 +442,12 @@ object ModrinthApi {
         }
     }
 
+
+    private fun formatProgressBytes(bytes: Long): String = when {
+        bytes >= 1024L * 1024L ->
+            String.format(Locale.ROOT, "%.1f МБ", bytes / (1024.0 * 1024.0))
+        else -> String.format(Locale.ROOT, "%.0f КБ", bytes / 1024.0)
+    }
 
     private fun sha512(file: File): String {
         val digest = MessageDigest.getInstance("SHA-512")
