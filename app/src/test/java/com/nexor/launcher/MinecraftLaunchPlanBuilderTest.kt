@@ -180,4 +180,36 @@ class MinecraftLaunchPlanBuilderTest {
 
         assertEquals(listOf("--username", "Nexor Tester", "--version", versionId), plan.gameArguments)
     }
+    @Test
+    fun usesPerLoaderInstanceDirectoryForGameDirectoryPlaceholder() {
+        val game = temporaryFolder.newFolder("game")
+        val versionId = "fabric-loader-0.16.10-1.20.1"
+        val versionDirectory = File(File(game, "versions"), versionId).apply { mkdirs() }
+        File(versionDirectory, "$versionId.jar").writeText("client")
+        val instance = File(game, "profiles/1.20.1/fabric")
+        val metadata = JSONObject(
+            """
+            {
+              "javaVersion":{"majorVersion":17},
+              "mainClass":"net.fabricmc.loader.impl.launch.knot.KnotClient",
+              "arguments":{
+                "jvm":["-Xmx2G"],
+                "game":["--gameDir","${game_directory}"]
+              }
+            }
+            """.trimIndent()
+        )
+
+        val plan = MinecraftLaunchPlanBuilder.build(
+            versionId = versionId,
+            metadata = metadata,
+            gameDirectory = game,
+            runtimeHome = temporaryFolder.newFolder("java"),
+            instanceDirectory = instance
+        )
+
+        assertEquals(instance.canonicalPath, plan.gameArguments[1])
+        assertTrue(plan.isMetadataComplete)
+    }
+
 }
