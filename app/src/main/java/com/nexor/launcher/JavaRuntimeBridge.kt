@@ -10,5 +10,9 @@ internal object JavaRuntimeBridge {
         System.loadLibrary("nexor_jvmbridge")
     }
 
-    external fun probe(javaHome: String, temporaryDirectory: String): String
+    external fun probe(
+        javaHome: String,
+        temporaryDirectory: String,
+        dependencyDirectory: String
+    ): String
 }
