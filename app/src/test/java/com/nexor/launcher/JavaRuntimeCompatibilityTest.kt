@@ -13,7 +13,11 @@ class JavaRuntimeCompatibilityTest {
         assertEquals(8, JavaRuntimeManager.runtimeMajorFor(8))
         assertEquals(17, JavaRuntimeManager.runtimeMajorFor(16))
         assertEquals(17, JavaRuntimeManager.runtimeMajorFor(17))
+        assertEquals(21, JavaRuntimeManager.runtimeMajorFor(18))
+        assertEquals(21, JavaRuntimeManager.runtimeMajorFor(20))
         assertEquals(21, JavaRuntimeManager.runtimeMajorFor(21))
+        assertEquals(25, JavaRuntimeManager.runtimeMajorFor(22))
+        assertEquals(25, JavaRuntimeManager.runtimeMajorFor(24))
         assertEquals(25, JavaRuntimeManager.runtimeMajorFor(25))
         assertNull(JavaRuntimeManager.runtimeMajorFor(26))
     }
