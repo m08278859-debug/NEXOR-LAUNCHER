@@ -267,6 +267,12 @@ object ForgeNeoForgeInstaller {
         )
     }
 
+    internal fun findInstalledProfileId(
+        gameDirectory: File,
+        minecraftVersion: String,
+        loader: ExternalModLoader
+    ): String? = findInstalledProfile(gameDirectory, minecraftVersion, loader)?.first
+
     private fun findInstalledProfile(
         gameDirectory: File,
         minecraftVersion: String,
