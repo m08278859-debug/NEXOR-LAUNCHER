@@ -13,6 +13,16 @@ internal object JavaRuntimeBridge {
         dependencyDirectory: String
     ): String
 
+    /** Starts the embedded HotSpot VM once and invokes the game's main class. */
+    external fun startMinecraft(
+        javaHome: String,
+        dependencyDirectory: String,
+        nativeLibraryDirectory: String,
+        mainClass: String,
+        vmOptions: Array<String>,
+        gameArguments: Array<String>
+    ): String
+
     /** Must be called on the active GLSurfaceView render thread. */
     external fun captureCurrentEglContext(): String
 
