@@ -68,7 +68,7 @@ object ForgeNeoForgeInstaller {
             ?: throw IllegalStateException("На Forge Maven нет установщика для Minecraft $minecraftVersion")
         return InstallerCoordinate(
             repository = FORGE_REPOSITORY,
-            groupPath = "net/minecraftforge/forge",
+            groupPath = "net/minecraftforge",
             artifact = "forge",
             version = version
         )
@@ -85,7 +85,7 @@ object ForgeNeoForgeInstaller {
                 ?: throw IllegalStateException("На NeoForge Maven нет совместимой линии для Minecraft $minecraftVersion")
             return InstallerCoordinate(
                 repository = NEOFORGE_REPOSITORY,
-                groupPath = "net/neoforged/forge",
+                groupPath = "net/neoforged",
                 artifact = "forge",
                 version = legacyVersion
             )
@@ -95,7 +95,7 @@ object ForgeNeoForgeInstaller {
             ?: throw IllegalStateException("На NeoForge Maven нет совместимой версии для Minecraft $minecraftVersion")
         return InstallerCoordinate(
             repository = NEOFORGE_REPOSITORY,
-            groupPath = "net/neoforged/neoforge",
+            groupPath = "net/neoforged",
             artifact = "neoforge",
             version = version
         )
