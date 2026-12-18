@@ -48,10 +48,15 @@ private val GraphicsGreen = Color(0xFF55E39A)
 @Composable
 fun GraphicsTestPage() {
     var info by remember { mutableStateOf("Открываем OpenGL ES 3…") }
+    var inputInfo by remember { mutableStateOf("Коснись поверхности, чтобы проверить очередь ввода.") }
     val lifecycleOwner = LocalLifecycleOwner.current
     val context = androidx.compose.ui.platform.LocalContext.current
     val glView = remember(context) {
-        GraphicsProbeView(context) { message -> info = message }
+        GraphicsProbeView(
+            context,
+            onInfo = { message -> info = message },
+            onInput = { event -> inputInfo = event }
+        )
     }
 
     DisposableEffect(glView, lifecycleOwner) {
@@ -89,6 +94,19 @@ fun GraphicsTestPage() {
                 modifier = Modifier.fillMaxWidth().height(270.dp)
             )
         }
+        Text("ПОСЛЕДНЕЕ СОБЫТИЕ ВВОДА", color = GraphicsGreen, fontSize = 10.sp)
+        Surface(
+            color = GraphicsPanel,
+            shape = RoundedCornerShape(14.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text(
+                text = inputInfo,
+                color = Color.White,
+                fontSize = 12.sp,
+                modifier = Modifier.padding(14.dp)
+            )
+        }
         Text("РЕЗУЛЬТАТ ПРОВЕРКИ", color = GraphicsGreen, fontSize = 10.sp)
         Surface(
             color = GraphicsPanel,
@@ -113,7 +131,8 @@ fun GraphicsTestPage() {
 
 private class GraphicsProbeView(
     context: Context,
-    onInfo: (String) -> Unit
+    onInfo: (String) -> Unit,
+    onInput: (String) -> Unit
 ) : GLSurfaceView(context) {
     init {
         setEGLContextClientVersion(3)
@@ -121,7 +140,7 @@ private class GraphicsProbeView(
         isFocusable = true
         isFocusableInTouchMode = true
         preserveEGLContextOnPause = true
-        setRenderer(GraphicsProbeRenderer(onInfo))
+        setRenderer(GraphicsProbeRenderer(onInfo, onInput))
         renderMode = RENDERMODE_CONTINUOUSLY
     }
 
@@ -153,7 +172,8 @@ private class GraphicsProbeView(
 }
 
 private class GraphicsProbeRenderer(
-    private val onInfo: (String) -> Unit
+    private val onInfo: (String) -> Unit,
+    private val onInput: (String) -> Unit
 ) : GLSurfaceView.Renderer {
     private val mainHandler = Handler(Looper.getMainLooper())
     private var program = 0
@@ -203,6 +223,16 @@ private class GraphicsProbeRenderer(
     }
 
     override fun onDrawFrame(gl: GL10?) {
+        var latestInput: String? = null
+        repeat(64) {
+            val event = runCatching { JavaRuntimeBridge.pollInputEvent() }.getOrNull()
+                ?: return@repeat
+            latestInput = event
+        }
+        latestInput?.let { event ->
+            mainHandler.post { onInput(event) }
+        }
+
         GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT or GLES20.GL_DEPTH_BUFFER_BIT)
         if (program == 0) return
 
