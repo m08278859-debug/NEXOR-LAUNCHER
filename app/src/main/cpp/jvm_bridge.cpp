@@ -335,10 +335,12 @@ Java_com_nexor_launcher_JavaRuntimeBridge_pushMouseMotionEvent(
         JNIEnv* /* env */,
         jobject /* receiver */,
         jfloat deltaX,
-        jfloat deltaY) {
+        jfloat deltaY,
+        jfloat cursorX,
+        jfloat cursorY) {
     std::ostringstream event;
     event << "MOUSE_MOVE|" << std::fixed << std::setprecision(2)
-          << deltaX << "|" << deltaY;
+          << deltaX << "|" << deltaY << "|" << cursorX << "|" << cursorY;
     enqueueInputEvent(event.str());
 }
 
