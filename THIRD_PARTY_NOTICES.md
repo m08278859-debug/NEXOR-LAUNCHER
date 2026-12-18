@@ -1,6 +1,6 @@
 # Third-party notices
 
-## NLauncher OpenJDK 21 Android runtime
+## OpenJDK 21 Android ARM64 runtime
 
 NEXOR Launcher can download this runtime on demand. It is not bundled into the
 launcher APK.
@@ -15,6 +15,29 @@ launcher APK.
   exception. Third-party notices are contained in the runtime's legal/ folder.
 
 The runtime is built from upstream OpenJDK 21u and Android-specific patches
-from the NLauncher and Termux projects. It is an experimental headless runtime.
+from the NLauncher and Termux projects. The published build is experimental.
 No PojavLauncher app, launcher library, or launcher source code is included
 or required by NEXOR Launcher.
+
+## OpenJDK 17 Android ARM64 runtime
+
+NEXOR Launcher can download this runtime on demand. It is not bundled into the
+launcher APK.
+
+- Project / release channel: https://github.com/GRU953/pocketforge-toolchain/releases/tag/toolchain-2026.11.01.2
+- Runtime asset: runtime-jdk17-arm64-17.0.21-1-r3.tar.gz
+- SHA-256: 6cf7746b95acc8ed486d258edb054d525b6a9926ca55f2be24a2e7f8f544e90f
+- Origin: unmodified Termux openjdk-17 package, repackaged together with the
+  shared libraries required by that build, as documented by the publisher.
+- License: GNU GPL version 2 with the Classpath Exception; the publisher says
+  license files are included in the archive under jdk17/legal/.
+
+The launcher uses only the separately distributed OpenJDK runtime archive.
+It does not include Pocketforge application code or PojavLauncher code.
+
+## Apache Commons Compress and XZ for Java
+
+- Apache Commons Compress 1.27.1: Apache License 2.0.
+- XZ for Java 1.10: public domain / 0BSD (see the upstream project notices).
+
+These libraries are used to unpack verified runtime and game-data archives.
