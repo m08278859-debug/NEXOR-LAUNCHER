@@ -14,6 +14,8 @@
 #include <sstream>
 #include <string>
 #include <vector>
+#include <stdexcept>
+#include <cstdlib>
 
 #define LOG_TAG "NEXOR-JVM"
 #define LOGE(...) __android_log_print(ANDROID_LOG_ERROR, LOG_TAG, __VA_ARGS__)
@@ -117,6 +119,47 @@ std::string eglHandleText(uintptr_t handle) {
     std::ostringstream stream;
     stream << "0x" << std::hex << handle;
     return stream.str();
+
+std::vector<std::string> fromJavaArray(JNIEnv* env, jobjectArray values) {
+    std::vector<std::string> result;
+    if (values == nullptr) return result;
+    const jsize count = env->GetArrayLength(values);
+    result.reserve(static_cast<size_t>(count));
+    for (jsize index = 0; index < count; ++index) {
+        auto value = static_cast<jstring>(env->GetObjectArrayElement(values, index));
+        result.push_back(fromJava(env, value));
+        if (value != nullptr) env->DeleteLocalRef(value);
+        if (env->ExceptionCheck()) {
+            env->ExceptionClear();
+            throw std::runtime_error("Could not read JVM launch arguments");
+        }
+    }
+    return result;
+}
+
+std::string throwableText(JNIEnv* env) {
+    if (!env->ExceptionCheck()) return {};
+    jthrowable throwable = env->ExceptionOccurred();
+    env->ExceptionClear();
+    if (throwable == nullptr) return "unknown Java exception";
+    jclass throwableClass = env->GetObjectClass(throwable);
+    jmethodID toString = throwableClass == nullptr
+            ? nullptr
+            : env->GetMethodID(throwableClass, "toString", "()Ljava/lang/String;");
+    std::string result = "Java exception";
+    if (toString != nullptr) {
+        auto text = static_cast<jstring>(env->CallObjectMethod(throwable, toString));
+        if (!env->ExceptionCheck() && text != nullptr) {
+            result = fromJava(env, text);
+            env->DeleteLocalRef(text);
+        } else {
+            env->ExceptionClear();
+        }
+    }
+    if (throwableClass != nullptr) env->DeleteLocalRef(throwableClass);
+    env->DeleteLocalRef(throwable);
+    return result;
+}
 }
 }
 
@@ -255,4 +298,141 @@ Java_com_nexor_launcher_JavaRuntimeBridge_validateRuntime(
     gJavaHome = javaHome;
     return makeResult(env,
             "OK: native HotSpot library validated; embedded JVM was not started");
+}
+
+
+extern "C"
+JNIEXPORT jstring JNICALL
+Java_com_nexor_launcher_JavaRuntimeBridge_startMinecraft(
+        JNIEnv* env,
+        jobject /* receiver */,
+        jstring javaHomeValue,
+        jstring dependencyDirectoryValue,
+        jstring nativeLibraryDirectoryValue,
+        jstring mainClassValue,
+        jobjectArray vmOptionsValue,
+        jobjectArray gameArgumentsValue) {
+    const std::string javaHome = fromJava(env, javaHomeValue);
+    const std::string dependencyDirectory = fromJava(env, dependencyDirectoryValue);
+    const std::string nativeLibraryDirectory = fromJava(env, nativeLibraryDirectoryValue);
+    const std::string mainClass = fromJava(env, mainClassValue);
+    if (javaHome.empty() || mainClass.empty() || nativeLibraryDirectory.empty()) {
+        return makeResult(env, "ERROR: launch configuration has an empty required path or main class");
+    }
+
+    std::vector<std::string> vmOptions;
+    std::vector<std::string> gameArguments;
+    try {
+        vmOptions = fromJavaArray(env, vmOptionsValue);
+        gameArguments = fromJavaArray(env, gameArgumentsValue);
+    } catch (const std::exception& error) {
+        return makeResult(env, std::string("ERROR: ") + error.what());
+    }
+
+    std::unique_lock<std::mutex> guard(gMutex);
+    if (gJavaVm != nullptr) {
+        return makeResult(env, "ERROR: an embedded HotSpot VM has already been started in this process");
+    }
+    if (gJvmLibrary == nullptr || gCreateJavaVm == nullptr || gJavaHome != javaHome) {
+        return makeResult(env, "ERROR: validateRuntime must succeed for this Java runtime before launch");
+    }
+
+    // Dependencies are preloaded before JNI_CreateJavaVM because the Android
+    // linker does not search arbitrary JDK directories for transitive SONAMEs.
+    preloadRuntimeDependencies(javaHome + "/lib");
+    const char* existingLdPath = std::getenv("LD_LIBRARY_PATH");
+    std::string ldPath = dependencyDirectory + ":" + javaHome + "/lib/server:" +
+                         javaHome + "/lib:" + nativeLibraryDirectory;
+    if (existingLdPath != nullptr && *existingLdPath != '\0') {
+        ldPath += ":";
+        ldPath += existingLdPath;
+    }
+    setenv("JAVA_HOME", javaHome.c_str(), 1);
+    setenv("LD_LIBRARY_PATH", ldPath.c_str(), 1);
+
+    std::vector<JavaVMOption> options(vmOptions.size());
+    for (size_t index = 0; index < vmOptions.size(); ++index) {
+        if (vmOptions[index].empty()) {
+            return makeResult(env, "ERROR: empty HotSpot VM option");
+        }
+        options[index].optionString = const_cast<char*>(vmOptions[index].c_str());
+        options[index].extraInfo = nullptr;
+    }
+
+    JavaVMInitArgs initArgs{};
+    initArgs.version = kEmbeddedJniVersion18;
+    initArgs.nOptions = static_cast<jint>(options.size());
+    initArgs.options = options.empty() ? nullptr : options.data();
+    initArgs.ignoreUnrecognized = JNI_FALSE;
+
+    JavaVM* vm = nullptr;
+    JNIEnv* gameEnv = nullptr;
+    const jint createResult = gCreateJavaVm(&vm, reinterpret_cast<void**>(&gameEnv), &initArgs);
+    if (createResult != JNI_OK || vm == nullptr || gameEnv == nullptr) {
+        std::ostringstream message;
+        message << "ERROR: JNI_CreateJavaVM failed with code " << createResult;
+        return makeResult(env, message.str());
+    }
+    gJavaVm = vm;
+    guard.unlock();
+
+    jclass mainClassObject = gameEnv->FindClass(mainClass.c_str());
+    if (mainClassObject == nullptr || gameEnv->ExceptionCheck()) {
+        const std::string error = throwableText(gameEnv);
+        return makeResult(env, "ERROR: cannot load game main class " + mainClass + ": " + error);
+    }
+
+    jclass stringClass = gameEnv->FindClass("java/lang/String");
+    if (stringClass == nullptr || gameEnv->ExceptionCheck()) {
+        const std::string error = throwableText(gameEnv);
+        gameEnv->DeleteLocalRef(mainClassObject);
+        return makeResult(env, "ERROR: Java String class is unavailable: " + error);
+    }
+    jobjectArray arguments = gameEnv->NewObjectArray(
+            static_cast<jsize>(gameArguments.size()), stringClass, nullptr);
+    if (arguments == nullptr || gameEnv->ExceptionCheck()) {
+        const std::string error = throwableText(gameEnv);
+        gameEnv->DeleteLocalRef(stringClass);
+        gameEnv->DeleteLocalRef(mainClassObject);
+        return makeResult(env, "ERROR: cannot allocate Minecraft argument array: " + error);
+    }
+    for (size_t index = 0; index < gameArguments.size(); ++index) {
+        jstring value = gameEnv->NewStringUTF(gameArguments[index].c_str());
+        if (value == nullptr || gameEnv->ExceptionCheck()) {
+            const std::string error = throwableText(gameEnv);
+            gameEnv->DeleteLocalRef(arguments);
+            gameEnv->DeleteLocalRef(stringClass);
+            gameEnv->DeleteLocalRef(mainClassObject);
+            return makeResult(env, "ERROR: cannot encode Minecraft argument: " + error);
+        }
+        gameEnv->SetObjectArrayElement(arguments, static_cast<jsize>(index), value);
+        gameEnv->DeleteLocalRef(value);
+        if (gameEnv->ExceptionCheck()) {
+            const std::string error = throwableText(gameEnv);
+            gameEnv->DeleteLocalRef(arguments);
+            gameEnv->DeleteLocalRef(stringClass);
+            gameEnv->DeleteLocalRef(mainClassObject);
+            return makeResult(env, "ERROR: cannot store Minecraft argument: " + error);
+        }
+    }
+
+    jmethodID mainMethod = gameEnv->GetStaticMethodID(
+            mainClassObject, "main", "([Ljava/lang/String;)V");
+    if (mainMethod == nullptr || gameEnv->ExceptionCheck()) {
+        const std::string error = throwableText(gameEnv);
+        gameEnv->DeleteLocalRef(arguments);
+        gameEnv->DeleteLocalRef(stringClass);
+        gameEnv->DeleteLocalRef(mainClassObject);
+        return makeResult(env, "ERROR: game main(String[]) method not found: " + error);
+    }
+
+    gameEnv->CallStaticVoidMethod(mainClassObject, mainMethod, arguments);
+    const std::string gameError = throwableText(gameEnv);
+    gameEnv->DeleteLocalRef(arguments);
+    gameEnv->DeleteLocalRef(stringClass);
+    gameEnv->DeleteLocalRef(mainClassObject);
+    if (!gameError.empty()) {
+        return makeResult(env, "ERROR: Minecraft exited with Java exception: " + gameError);
+    }
+    return makeResult(env, "OK: Minecraft main method returned");
 }
