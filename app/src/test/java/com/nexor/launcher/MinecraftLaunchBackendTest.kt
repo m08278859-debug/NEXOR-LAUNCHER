@@ -36,6 +36,23 @@ class MinecraftLaunchBackendTest {
     }
 
     @Test
+    fun legacyLwjgl2BackendRemainsBlockedWithoutAnAndroidAdapter() {
+        val report = AndroidMinecraftBackendRegistry.inspect(
+            MinecraftWindowingBackend.LEGACY_LWJGL2,
+            temporaryFolder.newFolder("native-lwjgl2")
+        )
+
+        assertFalse(report.adapterImplemented)
+        assertFalse(report.isReady)
+        assertTrue(report.missingLibraries.isNotEmpty())
+        assertTrue(report.message.contains("LWJGL 2"))
+        val error = runCatching {
+            AndroidMinecraftBackendRegistry.requireReady(report)
+        }.exceptionOrNull()
+        assertTrue(error is IllegalStateException)
+    }
+
+    @Test
     fun unknownBackendCannotPassReadinessCheck() {
         val report = AndroidMinecraftBackendRegistry.inspect(
             MinecraftWindowingBackend.UNKNOWN,
