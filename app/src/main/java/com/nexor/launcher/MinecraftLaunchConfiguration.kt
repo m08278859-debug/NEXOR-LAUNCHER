@@ -9,6 +9,7 @@ import java.io.File
  */
 internal data class MinecraftLaunchConfiguration(
     val javaHome: File,
+    val windowingBackend: MinecraftWindowingBackend,
     val workingDirectory: File,
     val nativeLibraryDirectory: File,
     val mainClass: String,
@@ -21,15 +22,37 @@ internal data class MinecraftLaunchConfiguration(
 }
 
 internal object MinecraftLaunchConfigurationBuilder {
-    private val requiredAndroidLibraries = listOf(
-        "liblwjgl.so",
-        "liblwjgl_opengl.so",
-        "liblwjgl_glfw.so",
-        "libglfw.so",
-        "liblwjgl_openal.so",
-        "libopenal.so",
-        "liblwjgl_stb.so"
-    )
+    private fun requiredAndroidLibraries(backend: MinecraftWindowingBackend): List<String> =
+        when (backend) {
+            MinecraftWindowingBackend.GLFW -> listOf(
+                "liblwjgl.so",
+                "liblwjgl_opengl.so",
+                "liblwjgl_glfw.so",
+                "libglfw.so",
+                "liblwjgl_openal.so",
+                "libopenal.so",
+                "liblwjgl_stb.so"
+            )
+            MinecraftWindowingBackend.SDL3 -> listOf(
+                "libSDL3.so",
+                "liblwjgl.so",
+                "liblwjgl_opengl.so",
+                "liblwjgl_stb.so",
+                "liblwjgl_vma.so",
+                "libshaderc.so",
+                "libspirv-cross.so",
+                "libfreetype.so",
+                "libopenal.so"
+            )
+            MinecraftWindowingBackend.LEGACY_LWJGL2 ->
+                throw IllegalStateException(
+                    "Для старого поколения Minecraft нужен отдельный Android-адаптер LWJGL 2; он ещё не подключён"
+                )
+            MinecraftWindowingBackend.UNKNOWN ->
+                throw IllegalStateException(
+                    "Не удалось определить поколение графического движка по библиотекам version.json"
+                )
+        }
 
     fun build(
         plan: MinecraftLaunchPlan,
@@ -87,9 +110,10 @@ internal object MinecraftLaunchConfigurationBuilder {
         check(nativeDirectory.isDirectory) {
             "Android-графический адаптер ещё не установлен"
         }
+        val requiredAndroidLibraries = requiredAndroidLibraries(plan.windowingBackend)
         val missingNative = requiredAndroidLibraries.filterNot { File(nativeDirectory, it).isFile }
         check(missingNative.isEmpty()) {
-            "Не хватает Android-библиотек: ${missingNative.joinToString()}"
+            "Не хватает Android-библиотек для ${plan.windowingBackend}: ${missingNative.joinToString()}"
         }
         val invalidNative = requiredAndroidLibraries.mapNotNull { name ->
             val library = File(nativeDirectory, name)
@@ -150,6 +174,7 @@ internal object MinecraftLaunchConfigurationBuilder {
 
         return MinecraftLaunchConfiguration(
             javaHome = javaHome,
+            windowingBackend = plan.windowingBackend,
             workingDirectory = workingDirectory,
             nativeLibraryDirectory = nativeDirectory,
             mainClass = plan.mainClass,
