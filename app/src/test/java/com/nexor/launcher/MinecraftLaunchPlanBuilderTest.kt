@@ -194,15 +194,26 @@ class MinecraftLaunchPlanBuilderTest {
     }
 
     @Test
-    fun parsesLegacyQuotedGameArguments() {
+    fun parsesLegacyQuotedGameArgumentsAndSkipsDesktopNativeClassifiers() {
         val game = temporaryFolder.newFolder("game")
         val versionId = "1.12.2"
         val versionDirectory = File(File(game, "versions"), versionId).apply { mkdirs() }
         File(versionDirectory, "$versionId.jar").writeText("client")
+        val oldLwjgl = File(
+            game,
+            "libraries/org/lwjgl/lwjgl/lwjgl/2.9.4/lwjgl-2.9.4.jar"
+        ).apply {
+            parentFile?.mkdirs()
+            writeText("lwjgl2")
+        }
         val metadata = JSONObject(
             """
             {
               "mainClass":"net.minecraft.client.main.Main",
+              "libraries":[
+                {"name":"org.lwjgl.lwjgl:lwjgl:2.9.4"},
+                {"name":"org.lwjgl.lwjgl:lwjgl-platform:2.9.4:windows-natives"}
+              ],
               "minecraftArguments":"--username \"Nexor Tester\" --version ${'$'}{version_name}"
             }
             """.trimIndent()
@@ -218,7 +229,11 @@ class MinecraftLaunchPlanBuilderTest {
 
         assertEquals(listOf("--username", "Nexor Tester", "--version", versionId), plan.gameArguments)
         assertEquals(8, plan.javaMajor)
+        assertTrue(plan.classpath.contains(oldLwjgl))
+        assertEquals(1, plan.skippedLibraries)
+        assertTrue(plan.missingLibraries.isEmpty())
     }
+
     @Test
     fun usesPerLoaderInstanceDirectoryForGameDirectoryPlaceholder() {
         val game = temporaryFolder.newFolder("game")
