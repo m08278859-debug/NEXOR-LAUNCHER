@@ -38,15 +38,17 @@ Minecraft launch action.
 
 ## Graphics and input diagnostics
 
-The graphics test page creates an Android EGL / OpenGL ES context and draws a
-test triangle. It reports the GPU, GL/GLSL version and maximum texture size.
-The Android virtual gamepad translates touch controls to keyboard/mouse-style
-events and the JNI bridge records them in a bounded queue.
+The graphics test page uses the reusable Android EGL / OpenGL ES surface host
+and draws a test triangle. It reports the GPU, GL/GLSL version and maximum
+texture size. The host exposes the current EGL handles to the native layer.
+Touch controls and physical keyboard input are recorded in a bounded JNI queue;
+Android keyboard codes are translated to GLFW key values.
 
-**This diagnostics path is not a Minecraft renderer.** The current build does
-not include a working Android LWJGL 2 or LWJGL 3 + GLFW adapter. The game input
-queue is not consumed by an LWJGL adapter, and Minecraft's OpenAL audio path is
-not connected to Android audio. The backend readiness gate therefore remains
+**This diagnostics path is not a Minecraft renderer.** The Android EGL host
+and GLFW key translation are now present, but the build still does not include
+a compatible LWJGL 3 + GLFW native ABI, desktop-OpenGL feature compatibility,
+a GLFW event pump, or Android OpenAL integration. The JNI input queue is not
+yet consumed by Minecraft. The backend readiness gate therefore remains
 closed. Minecraft has not yet been demonstrated running in this app.
 
 A desktop OpenGL compatibility wrapper by itself is not enough for modern
@@ -75,8 +77,9 @@ hash checks are not a malware scan.
 - No fake access tokens or account sessions are generated.
 - The app does not claim that a Minecraft version is playable just because its
   files and launch arguments can be prepared.
-- The Android game backend remains unavailable until an independent native
-  window, graphics, input and audio implementation is integrated and tested.
+- The Android EGL surface/input host is a foundation only; the Minecraft game
+  backend remains unavailable until compatible GLFW, graphics and audio layers
+  are integrated and tested.
 - Do not redistribute proprietary Minecraft assets. Downloaded game files stay
   in the user's private app storage.
 
