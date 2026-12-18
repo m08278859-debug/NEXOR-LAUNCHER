@@ -211,11 +211,20 @@ Java_com_nexor_launcher_JavaRuntimeBridge_validateRuntime(
     }
     if (gJavaVm != nullptr) {
         return makeResult(env,
-                "ERROR: an embedded JVM is already running; runtime validation cannot change it");
+                "ERROR: an embedded JVM is already running; runtime cannot be switched");
     }
     if (gJvmLibrary != nullptr && gJavaHome != javaHome) {
-        return makeResult(env,
-                "ERROR: another HotSpot runtime was already loaded in this app process");
+        // The validation path has not created a VM, so it is safe to unload
+        // the previously checked runtime before validating a different one.
+        dlclose(gJvmLibrary);
+        gJvmLibrary = nullptr;
+        gCreateJavaVm = nullptr;
+        gJavaHome.clear();
+        for (auto it = gDependencyLibraries.rbegin();
+             it != gDependencyLibraries.rend(); ++it) {
+            dlclose(*it);
+        }
+        gDependencyLibraries.clear();
     }
 
     if (gJvmLibrary == nullptr) {
