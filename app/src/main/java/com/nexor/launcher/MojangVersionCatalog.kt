@@ -44,6 +44,30 @@ object MojangVersionCatalog {
         }
     }
 
+    /** Search and type filters preserve the full catalog while allowing chronological browsing. */
+    internal fun filterVersions(
+        versions: List<MinecraftVersion>,
+        query: String,
+        typeFilter: String = "all",
+        oldestFirst: Boolean = false
+    ): List<MinecraftVersion> {
+        val normalizedQuery = query.trim()
+        val matching = versions.filter { version ->
+            (typeFilter == "all" || version.type == typeFilter) &&
+                (normalizedQuery.isEmpty() ||
+                    version.id.contains(normalizedQuery, ignoreCase = true) ||
+                    version.type.contains(normalizedQuery, ignoreCase = true))
+        }
+        val dated = matching.filter { it.releaseTime.isNotBlank() }
+        val undated = matching.filter { it.releaseTime.isBlank() }
+        val chronological = if (oldestFirst) {
+            dated.sortedBy { it.releaseTime }
+        } else {
+            dated.sortedByDescending { it.releaseTime }
+        }
+        return chronological + undated
+    }
+
     internal fun readText(address: String, expectedSha1: String? = null): String {
         require(address.startsWith("https://")) { "Only HTTPS metadata URLs are allowed" }
         if (expectedSha1 != null) {
