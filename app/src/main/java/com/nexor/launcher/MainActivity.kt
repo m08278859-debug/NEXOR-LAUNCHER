@@ -688,6 +688,9 @@ private fun ModsPage(
     var fabricProfileId by remember(version) {
         mutableStateOf(FabricProfileInstaller.findInstalledProfile(version, gameDirectory))
     }
+    var quiltProfileId by remember(version) {
+        mutableStateOf(QuiltProfileInstaller.findInstalledProfile(version, gameDirectory))
+    }
 
     fun refreshInstalled() {
         installed = ModsStore.list(gameDirectory, version, loader)
@@ -706,6 +709,83 @@ private fun ModsPage(
                 status = "Fabric ${result.loaderVersion} установлен. Библиотек: ${result.downloadedLibraries}. Моды хранятся отдельно в профиле."
             } catch (error: Exception) {
                 status = "Установка Fabric не выполнена: ${error.message ?: error.javaClass.simpleName}"
+            } finally {
+                busyAction = ""
+            }
+        }
+    }
+
+    fun installQuiltProfile() {
+        if (busyAction.isNotEmpty()) return
+        scope.launch {
+            busyAction = "quilt-install"
+            status = "Подготавливаем Quilt…"
+            try {
+                val result = QuiltProfileInstaller.install(version, gameDirectory) { message ->
+                    withContext(Dispatchers.Main.immediate) { status = message }
+                }
+                quiltProfileId = result.profileId
+                status = "Quilt ${result.loaderVersion} установлен. Библиотек: ${result.downloadedLibraries}. Профиль подготовлен отдельно."
+            } catch (error: Exception) {
+                status = "Установка Quilt не выполнена: ${error.message ?: error.javaClass.simpleName}"
+            } finally {
+                busyAction = ""
+            }
+        }
+    }
+
+    fun inspectQuiltProfile() {
+        val profileId = quiltProfileId ?: return
+        if (busyAction.isNotEmpty()) return
+        scope.launch {
+            busyAction = "quilt-check"
+            status = "Проверяем профиль Quilt и файлы…"
+            try {
+                val metadataFile = File(File(gameDirectory, "versions/$profileId"), "$profileId.effective.json")
+                val metadata = withContext(Dispatchers.IO) {
+                    check(metadataFile.isFile) { "Файл профиля Quilt не найден" }
+                    JSONObject(metadataFile.readText(Charsets.UTF_8))
+                }
+                val javaMajor = metadata.optJSONObject("javaVersion")?.optInt("majorVersion") ?: 8
+                val runtimeMajorForProfile = JavaRuntimeManager.runtimeMajorFor(javaMajor)
+                    ?: throw IllegalStateException("Профилю нужна Java $javaMajor; подходящий Android-runtime пока не подключён.")
+                check(JavaRuntimeManager.isInstalled(context.filesDir, runtimeMajorForProfile)) {
+                    "Сначала установи Android OpenJDK $runtimeMajorForProfile на главной странице."
+                }
+                val plan = withContext(Dispatchers.IO) {
+                    MinecraftLaunchPlanBuilder.build(
+                        versionId = profileId,
+                        metadata = metadata,
+                        gameDirectory = gameDirectory,
+                        runtimeHome = JavaRuntimeManager.runtimeHome(context.filesDir, runtimeMajorForProfile),
+                        playerName = playerName,
+                        instanceDirectory = File(gameDirectory, "profiles/$version/quilt")
+                    )
+                }
+                val configurationCheck = withContext(Dispatchers.IO) {
+                    runCatching {
+                        MinecraftLaunchConfigurationBuilder.build(
+                            plan = plan,
+                            runtimeHome = JavaRuntimeManager.runtimeHome(context.filesDir, runtimeMajorForProfile),
+                            gameRoot = gameDirectory,
+                            nativeLibraryDirectory = File(gameDirectory, "native/android-arm64")
+                        )
+                    }
+                }
+                status = buildString {
+                    append("Профиль Quilt подготовлен: ${plan.mainClass}; Java ${plan.javaMajor}; backend: ${plan.windowingBackend.displayName}; библиотек classpath: ${plan.classpath.size}. ")
+                    append("Не хватает библиотек: ${plan.missingLibraries.size}; файлов: ${plan.missingFiles.size}; ресурсов: ${plan.missingAssetObjects}. ")
+                    if (configurationCheck.isSuccess) {
+                        append("JVM-конфигурация проверена. Запуск Minecraft пока заблокирован Android backend.")
+                    } else {
+                        append("Запуск пока заблокирован: ")
+                        append(configurationCheck.exceptionOrNull()?.message ?: "Android backend не готов")
+                        append(".")
+                    }
+                    append(" Это проверка, не запуск Minecraft.")
+                }
+            } catch (error: Exception) {
+                status = "Профиль Quilt не готов: ${error.message ?: error.javaClass.simpleName}"
             } finally {
                 busyAction = ""
             }
@@ -910,9 +990,46 @@ private fun ModsPage(
                     Text("ПРОВЕРИТЬ MODDED-ПРОФИЛЬ")
                 }
             }
+        } else if (loader == "quilt") {
+            Spacer(Modifier.height(8.dp))
+            Text(
+                "Quilt устанавливается через официальный Quilt Meta API и использует отдельный профиль Minecraft $version.",
+                color = Muted,
+                fontSize = 11.sp
+            )
+            Button(
+                onClick = { installQuiltProfile() },
+                enabled = busyAction.isEmpty(),
+                modifier = Modifier.fillMaxWidth(),
+                colors = ButtonDefaults.buttonColors(containerColor = Green, contentColor = Night)
+            ) {
+                if (busyAction == "quilt-install") {
+                    CircularProgressIndicator(modifier = Modifier.size(18.dp), color = Night, strokeWidth = 2.dp)
+                    Spacer(Modifier.width(8.dp))
+                } else {
+                    Icon(Icons.Default.Extension, contentDescription = null)
+                    Spacer(Modifier.width(8.dp))
+                }
+                Text(if (quiltProfileId == null) "УСТАНОВИТЬ QUILT" else "ОБНОВИТЬ QUILT ПРОФИЛЬ")
+            }
+            if (quiltProfileId != null) {
+                Text("Quilt профиль: $quiltProfileId", color = Green, fontSize = 10.sp)
+                OutlinedButton(
+                    onClick = { inspectQuiltProfile() },
+                    enabled = busyAction.isEmpty(),
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Green)
+                ) {
+                    if (busyAction == "quilt-check") {
+                        CircularProgressIndicator(modifier = Modifier.size(16.dp), color = Green, strokeWidth = 2.dp)
+                        Spacer(Modifier.width(8.dp))
+                    }
+                    Text("ПРОВЕРИТЬ QUILT-ПРОФИЛЬ")
+                }
+            }
         } else {
             Text(
-                "Установка загрузчика $loader ещё не подключена. Эти файлы можно подготовить, но запуск профиля недоступен.",
+                "Автоматическая установка загрузчика $loader пока не реализована. Загрузка JAR для этого фильтра не означает, что загрузчик установлен.",
                 color = Muted,
                 fontSize = 10.sp
             )
