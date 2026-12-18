@@ -91,7 +91,12 @@ private fun NexorApp() {
                 val result = MinecraftInstaller().install(selected, gameDirectory) { message ->
                     withContext(Dispatchers.Main.immediate) { installStatus = message }
                 }
-                installStatus = "Файлы ${result.versionId} готовы: клиент, ${result.downloadedLibraries} библиотек, ${result.downloadedAssets} ресурсов. Запуск игры ещё не подключён."
+                if (result.requiredJavaMajor in JavaRuntimeManager.supportedMajors()) {
+                    runtimeMajor = result.requiredJavaMajor
+                } else {
+                    runtimeStatus = "Для этой версии нужна Java ${result.requiredJavaMajor}; такой runtime ещё не подключён."
+                }
+                installStatus = "Файлы ${result.versionId} готовы: клиент, ${result.downloadedLibraries} библиотек, ${result.downloadedAssets} ресурсов. Требуется Java ${result.requiredJavaMajor}. Запуск игры ещё не подключён."
             } catch (error: Exception) {
                 installStatus = "Ошибка установки: ${error.message ?: error.javaClass.simpleName}"
             } finally {
