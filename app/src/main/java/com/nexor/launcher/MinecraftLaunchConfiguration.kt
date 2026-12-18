@@ -122,7 +122,7 @@ internal object MinecraftLaunchConfigurationBuilder {
         require(plan.mainClass.matches(Regex("[A-Za-z0-9_.$]+"))) {
             "Некорректный главный класс Minecraft"
         }
-        require(plan.gameArguments.none { it.contains(Regex("\\\\$\\\\{[^}]+}")) }) {
+        require(plan.gameArguments.none { it.contains(Regex("""\$\{[^}]+}""")) }) {
             "В игровых аргументах остались незаполненные параметры"
         }
 
