@@ -22,38 +22,6 @@ internal data class MinecraftLaunchConfiguration(
 }
 
 internal object MinecraftLaunchConfigurationBuilder {
-    private fun requiredAndroidLibraries(backend: MinecraftWindowingBackend): List<String> =
-        when (backend) {
-            MinecraftWindowingBackend.GLFW -> listOf(
-                "liblwjgl.so",
-                "liblwjgl_opengl.so",
-                "liblwjgl_glfw.so",
-                "libglfw.so",
-                "liblwjgl_openal.so",
-                "libopenal.so",
-                "liblwjgl_stb.so"
-            )
-            MinecraftWindowingBackend.SDL3 -> listOf(
-                "libSDL3.so",
-                "liblwjgl.so",
-                "liblwjgl_opengl.so",
-                "liblwjgl_stb.so",
-                "liblwjgl_vma.so",
-                "libshaderc.so",
-                "libspirv-cross.so",
-                "libfreetype.so",
-                "libopenal.so"
-            )
-            MinecraftWindowingBackend.LEGACY_LWJGL2 ->
-                throw IllegalStateException(
-                    "Для старого поколения Minecraft нужен отдельный Android-адаптер LWJGL 2; он ещё не подключён"
-                )
-            MinecraftWindowingBackend.UNKNOWN ->
-                throw IllegalStateException(
-                    "Не удалось определить поколение графического движка по библиотекам version.json"
-                )
-        }
-
     fun build(
         plan: MinecraftLaunchPlan,
         runtimeHome: File,
@@ -107,23 +75,11 @@ internal object MinecraftLaunchConfigurationBuilder {
         require(nativeDirectory == root || nativeDirectory.path.startsWith(root.path + File.separator)) {
             "Папка нативных библиотек выходит за каталог приложения"
         }
-        check(nativeDirectory.isDirectory) {
-            "Android-графический адаптер ещё не установлен"
-        }
-        val requiredAndroidLibraries = requiredAndroidLibraries(plan.windowingBackend)
-        val missingNative = requiredAndroidLibraries.filterNot { File(nativeDirectory, it).isFile }
-        check(missingNative.isEmpty()) {
-            "Не хватает Android-библиотек для ${plan.windowingBackend}: ${missingNative.joinToString()}"
-        }
-        val invalidNative = requiredAndroidLibraries.mapNotNull { name ->
-            val library = File(nativeDirectory, name)
-            runCatching { AndroidElfVerifier.requireArm64SharedLibrary(library) }
-                .exceptionOrNull()
-                ?.let { "$name: ${it.message ?: "неверный ELF"}" }
-        }
-        check(invalidNative.isEmpty()) {
-            "Android backend содержит несовместимые нативные библиотеки: ${invalidNative.joinToString()}"
-        }
+        val backendReport = AndroidMinecraftBackendRegistry.inspect(
+            plan.windowingBackend,
+            nativeDirectory
+        )
+        AndroidMinecraftBackendRegistry.requireReady(backendReport)
 
         val classpath = plan.classpath.map { it.canonicalFile }.distinctBy { it.path }
         check(classpath.isNotEmpty() && classpath.all { it.isFile }) {
