@@ -72,14 +72,16 @@ and its metadata and game launch must be validated.
 
 
 The launch-configuration builder pins the selected profile working directory,
-normalizes the classpath, supplies Java temporary/native-library paths, and
-rejects unresolved arguments or missing Android native libraries. The
+normalizes the classpath, supplies Java temporary/native-library paths, detects
+the LWJGL 2 / GLFW / SDL3 generation from official metadata, and validates the
+matching Android native-library set. The
 `EmbeddedJvmInvocationBuilder` converts command-line classpath options to the
 JNI-compatible `-Djava.class.path` option, and the JNI bridge now has a guarded
 `JNI_CreateJavaVM` + `main(String[])` invocation path. Unit tests cover
-classpath conversion, argument order, local nickname/UUID expansion, Java 8/17/21/25 mapping, explicit
-account-token requirement, Fabric metadata, missing GLFW and unresolved unknown
-placeholders. The invocation path is not yet device-tested
+classpath conversion, argument order, local nickname/UUID expansion, Java
+8/17/21/25 mapping, LWJGL 2/GLFW/SDL3 detection, per-generation native checks,
+legacy Maven coordinates, inherited profiles, Mojang manifest SHA-1 and
+explicit account-token requirement. The invocation path is not yet device-tested
 and cannot launch the game until the Android graphics/audio backend is complete.
 
 ## Mod manager (Alpha 0.9.0)
@@ -119,8 +121,10 @@ validation and hash verification do not constitute a malware scan.
 
 ## Next engine milestones
 
-1. Implement Android-compatible LWJGL/GLFW and OpenGL compatibility, including
-   the window, rendering, input, audio and native library lifecycle.
+1. Implement independent Android native adapters for legacy LWJGL 2, LWJGL 3
+   + GLFW, and LWJGL 3 + SDL3/Vulkan, including surface, rendering, input,
+   audio and native library lifecycle. Do not copy PojavLauncher app or
+   launcher code.
 2. Connect the complete launch plan to HotSpot at VM creation with the exact
    classpath, JVM/game arguments, working directory and native paths.
 3. Validate vanilla and Fabric launch using a valid official Minecraft session
