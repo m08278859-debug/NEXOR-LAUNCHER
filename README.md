@@ -2,7 +2,7 @@
 
 An independent Android launcher project for Minecraft Java Edition.
 
-## Current status: Alpha 0.8.0 — Fabric profiles and launch configuration
+## Current status: Alpha 0.9.0 — Fabric profiles and embedded JVM invocation
 
 The app loads the official Mojang Java Edition version manifest and downloads
 the selected version metadata, client JAR, compatible ordinary libraries,
@@ -28,10 +28,13 @@ Two Android ARM64 OpenJDK runtimes can now be installed on demand:
   21u with Android-specific patches. Its archive is also SHA-256 checked.
 
 The JNI diagnostics validate the Android-native HotSpot library with `dlopen`
-and check that `JNI_CreateJavaVM` is exported. They preload bundled Java 17
-shared-library dependencies but deliberately do **not** create a JVM. This
-keeps the process available for a future real game launch, when the complete
-Minecraft classpath and VM options must be supplied together at VM creation.
+and check that `JNI_CreateJavaVM` is exported. The new embedded-JVM invocation
+layer converts the resolved classpath into the `java.class.path` VM property,
+passes the selected runtime options to `JNI_CreateJavaVM`, and invokes the
+selected game main class. This is an execution entry point, not yet a working
+Minecraft launch: it is not exposed in the UI and has not been validated on a
+physical Android device. The home-screen action remains a non-executing
+preflight check.
 
 The app also has an Android EGL / OpenGL ES 3 diagnostics page. It creates an
 Android graphics context and renders a test triangle, reporting the GPU,
@@ -40,18 +43,15 @@ active EGL context, tracks surface dimensions, and accepts touch/key events in
 a bounded queue. The diagnostics page drains that queue and displays the most
 recent event so the Android input path can be checked independently.
 
-**Minecraft still does not launch yet.** The native HotSpot validation path is implemented but
-needs real-device validation with both runtime archives; it only checks the
-native library and JNI entry point, not an actual JVM startup. The GLES page
-checks Android graphics independently. Only one HotSpot VM can be active in the
-current app process; switching between Java 17 and 21 after starting a VM
-requires restarting the app. The Android surface and input queue are not yet
-connected to Minecraft's LWJGL/GLFW interfaces. The prepared classpath and
-arguments are diagnostic only and are not yet passed to a game class loader or
-JVM execution entry point. A compatible window/context adapter,
-desktop-OpenGL compatibility layer, Android native-library preparation,
-JVM launch integration, and Microsoft/Xbox/Minecraft authentication are still
-required.
+**Minecraft and mods are not yet playable.** The embedded JVM entry point is
+implemented in JNI, but it has not been validated on a real Android device and
+is not exposed as a Play action. The EGL diagnostics page still renders only a
+test triangle. The Android surface and input queue are not connected to the
+Minecraft LWJGL/GLFW interfaces, and the required Android GLFW, OpenAL and
+desktop-OpenGL compatibility backend is not installed. Microsoft/Xbox/Minecraft
+authentication is also not implemented. Only one HotSpot VM can be active in
+the app process; switching Java 17/21 after VM creation requires restarting
+the app. These missing pieces prevent an honest claim of Minecraft launch.
 
 Java 17 is intended for Minecraft releases whose metadata requests Java 17
 (including Minecraft 1.20.1). Java 21 is intended for releases whose metadata
@@ -60,15 +60,18 @@ runnable until its exact metadata and launch path have been validated.
 
 
 
-A separate launch-configuration builder now converts a complete metadata plan
-into a validated JVM invocation: it pins the selected profile working directory,
+The launch-configuration builder pins the selected profile working directory,
 normalizes the classpath, supplies Java temporary/native-library paths, and
-rejects unresolved arguments or missing Android native libraries. Unit tests
-cover Fabric profile paths, JVM arguments, missing GLFW, and unresolved account
-placeholders. This is still a preflight/configuration layer, **not a game
-execution engine**: no HotSpot VM is started from the app yet.
+rejects unresolved arguments or missing Android native libraries. The
+`EmbeddedJvmInvocationBuilder` converts command-line classpath options to the
+JNI-compatible `-Djava.class.path` option, and the JNI bridge now has a guarded
+`JNI_CreateJavaVM` + `main(String[])` invocation path. Unit tests cover
+classpath conversion, argument order, Fabric metadata, missing GLFW and
+unresolved account placeholders. The invocation path is not yet device-tested
+and cannot launch the game until the Android graphics/audio backend and account
+authentication are complete.
 
-## Mod manager (Alpha 0.8.0)
+## Mod manager (Alpha 0.9.0)
 
 The Mods screen can search the public Modrinth API for projects filtered by
 the selected Minecraft version and loader (Fabric, Forge, NeoForge or Quilt).
