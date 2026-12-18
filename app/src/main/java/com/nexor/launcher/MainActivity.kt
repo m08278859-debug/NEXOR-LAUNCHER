@@ -120,20 +120,16 @@ private fun NexorApp() {
                         withContext(Dispatchers.Main.immediate) { runtimeStatus = message }
                     }
                 }
-                runtimeStatus = "Запускаем встроенную JVM $majorVersion…"
-                val tempDirectory = File(context.cacheDir, "java-runtime-tmp").apply {
-                    check(mkdirs() || isDirectory) { "Не удалось создать временный каталог Java" }
-                }
+                runtimeStatus = "Проверяем нативную библиотеку HotSpot $majorVersion…"
                 val dependencyDirectory = JavaRuntimeManager.dependencyDirectory(context.filesDir, majorVersion)
                 val result = withContext(Dispatchers.IO) {
-                    JavaRuntimeBridge.probe(
+                    JavaRuntimeBridge.validateRuntime(
                         runtimeHome.absolutePath,
-                        tempDirectory.absolutePath,
                         dependencyDirectory.absolutePath
                     )
                 }
-                check(result.startsWith("OK: OpenJDK $majorVersion")) { result }
-                runtimeStatus = result
+                check(result.startsWith("OK: native HotSpot library validated")) { result }
+                runtimeStatus = "OK: OpenJDK $majorVersion · нативная библиотека проверена. JVM пока не запущена."
             } catch (error: Exception) {
                 runtimeStatus = "Ошибка Java: ${error.message ?: error.javaClass.simpleName}"
             } finally {
