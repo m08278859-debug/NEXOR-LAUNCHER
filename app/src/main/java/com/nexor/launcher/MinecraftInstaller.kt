@@ -151,13 +151,6 @@ class MinecraftInstaller {
                     }
                 }
                 val hashes = objectKeysByHash.keys.toList()
-                // The shared pre-1.6 index is named "pre-1.6", but legacy clients
-                // expect its virtual files under assets/virtual/legacy.
-                val virtualAssets = assetIndexMetadata.optBoolean(
-                    "virtual",
-                    assetIndexId == "pre-1.6"
-                )
-                val mappedResources = assetIndexMetadata.optBoolean("map_to_resources", false)
                 val counter = AtomicInteger(0)
                 val virtualCounter = AtomicInteger(0)
                 onProgress("Загружаем ресурсы: ${hashes.size} файлов…")
