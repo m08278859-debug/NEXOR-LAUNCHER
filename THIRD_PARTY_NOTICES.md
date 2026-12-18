@@ -1,3 +1,5 @@
+# Third-party notices
+
 ## OpenJDK 8 Android ARM64 runtime
 
 NEXOR Launcher can download this runtime on demand. It is not bundled into the
@@ -21,8 +23,6 @@ launcher APK.
 - SHA-256: d3eb7afe2240c26728a1bb440502c5f18ac3883e932d202dd7f0c9bcbbce4c37
 - License: OpenJDK is distributed under GNU GPL version 2 with the Classpath
   Exception; bundled third-party notices remain part of the archive.
-
-# Third-party notices
 
 ## OpenJDK 21 Android ARM64 runtime
 
