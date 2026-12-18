@@ -273,16 +273,23 @@ internal object MinecraftLaunchPlanBuilder {
     }
 
     private fun legacyArtifactPath(coordinate: String): String? {
-        val parts = coordinate.split(':')
-        if (parts.size < 3) return null
+        val coordinateAndExtension = coordinate.split('@', limit = 2)
+        val parts = coordinateAndExtension[0].split(':')
+        if (parts.size !in 3..4) return null
         val group = parts[0]
         val artifact = parts[1]
         val version = parts[2]
-        val classifier = parts.getOrNull(3)?.let { "-$it" } ?: ""
-        if (classifier.startsWith("-natives")) return null
-        if (listOf(group, artifact, version).any { it.isBlank() || it.contains("..") }) return null
+        val classifier = parts.getOrNull(3).orEmpty()
+        val extension = coordinateAndExtension.getOrNull(1)?.takeIf { it.isNotBlank() } ?: "jar"
+        if (!extension.matches(Regex("[A-Za-z0-9]{1,10}"))) return null
+        if (classifier.startsWith("natives")) return null
+        if (listOf(group, artifact, version, classifier).any {
+                it.contains("..") || it.contains('/') || it.contains('\\')
+            }) return null
+        if (listOf(group, artifact, version).any { it.isBlank() }) return null
         val groupPath = group.replace('.', '/')
-        return "$groupPath/$artifact/$version/$artifact-$version$classifier.jar"
+        val classifierSuffix = if (classifier.isBlank()) "" else "-$classifier"
+        return "$groupPath/$artifact/$version/$artifact-$version$classifierSuffix.$extension"
     }
 
     private fun safeChild(parent: File, relativePath: String): File {
