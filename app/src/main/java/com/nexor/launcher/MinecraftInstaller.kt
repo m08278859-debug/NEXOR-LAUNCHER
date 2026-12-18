@@ -137,7 +137,8 @@ class MinecraftInstaller {
             val indexFile = safeChild(File(gameDirectory, "assets/indexes"), "$assetIndexId.json")
             downloadTo(assetIndexUrl, indexFile, assetIndexInfo.optString("sha1").takeIf { it.isNotBlank() })
 
-            val objects = JSONObject(indexFile.readText(Charsets.UTF_8)).optJSONObject("objects")
+            val assetIndexMetadata = JSONObject(indexFile.readText(Charsets.UTF_8))
+            val objects = assetIndexMetadata.optJSONObject("objects")
             if (objects != null) {
                 val objectKeysByHash = LinkedHashMap<String, MutableList<String>>()
                 val keys = objects.keys()
@@ -149,8 +150,8 @@ class MinecraftInstaller {
                     }
                 }
                 val hashes = objectKeysByHash.keys.toList()
-                val virtualAssets = assetIndexInfo.optBoolean("virtual", false)
-                val mappedResources = assetIndexInfo.optBoolean("map_to_resources", false)
+                val virtualAssets = assetIndexMetadata.optBoolean("virtual", false)
+                val mappedResources = assetIndexMetadata.optBoolean("map_to_resources", false)
                 val counter = AtomicInteger(0)
                 val virtualCounter = AtomicInteger(0)
                 onProgress("Загружаем ресурсы: ${hashes.size} файлов…")
