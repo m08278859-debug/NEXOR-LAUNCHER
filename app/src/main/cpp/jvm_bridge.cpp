@@ -157,6 +157,46 @@ std::string throwableText(JNIEnv* env) {
     return result;
 }
 
+std::string resolveJvmLibraryPath(const std::string& javaHome) {
+    const std::vector<std::string> candidates = {
+            javaHome + "/lib/server/libjvm.so",
+            javaHome + "/lib/aarch64/server/libjvm.so",
+            javaHome + "/lib/arm64/server/libjvm.so",
+            javaHome + "/jre/lib/aarch64/server/libjvm.so",
+            javaHome + "/jre/lib/arm64/server/libjvm.so"
+    };
+    for (const auto& candidate : candidates) {
+        struct stat info{};
+        if (stat(candidate.c_str(), &info) == 0 && S_ISREG(info.st_mode)) {
+            return candidate;
+        }
+    }
+    return {};
+}
+
+std::string runtimeNativeSearchPath(const std::string& javaHome) {
+    const std::vector<std::string> candidates = {
+            javaHome + "/lib/server",
+            javaHome + "/lib/aarch64/server",
+            javaHome + "/lib/arm64/server",
+            javaHome + "/jre/lib/aarch64/server",
+            javaHome + "/jre/lib/arm64/server",
+            javaHome + "/lib",
+            javaHome + "/jre/lib"
+    };
+    std::ostringstream result;
+    bool first = true;
+    for (const auto& candidate : candidates) {
+        struct stat info{};
+        if (stat(candidate.c_str(), &info) == 0 && S_ISDIR(info.st_mode)) {
+            if (!first) result << ":";
+            result << candidate;
+            first = false;
+        }
+    }
+    return result.str();
+}
+
 std::string eglHandleText(uintptr_t handle) {
     std::ostringstream stream;
     stream << "0x" << std::hex << handle;
@@ -275,7 +315,10 @@ Java_com_nexor_launcher_JavaRuntimeBridge_validateRuntime(
         preloadRuntimeDependencies(dependencyDirectory);
         preloadRuntimeDependencies(javaHome + "/lib");
 
-        const std::string libraryPath = javaHome + "/lib/server/libjvm.so";
+        const std::string libraryPath = resolveJvmLibraryPath(javaHome);
+        if (libraryPath.empty()) {
+            return makeResult(env, "ERROR: no supported ARM64 libjvm.so layout found");
+        }
         dlerror();
         gJvmLibrary = dlopen(libraryPath.c_str(), RTLD_NOW | RTLD_LOCAL);
         if (gJvmLibrary == nullptr) {
@@ -342,8 +385,9 @@ Java_com_nexor_launcher_JavaRuntimeBridge_startMinecraft(
     // The JDK's adjacent shared libraries were preloaded before libjvm.so
     // was opened by validateRuntime(). Do not reopen them while the VM starts.
     const char* existingLdPath = std::getenv("LD_LIBRARY_PATH");
-    std::string ldPath = dependencyDirectory + ":" + javaHome + "/lib/server:" +
-                         javaHome + "/lib:" + nativeLibraryDirectory;
+    std::string ldPath = dependencyDirectory + ":" +
+                         runtimeNativeSearchPath(javaHome) + ":" +
+                         nativeLibraryDirectory;
     if (existingLdPath != nullptr && *existingLdPath != '\0') {
         ldPath += ":";
         ldPath += existingLdPath;
