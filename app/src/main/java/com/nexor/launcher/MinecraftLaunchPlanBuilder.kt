@@ -49,7 +49,7 @@ internal object MinecraftLaunchPlanBuilder {
         require(safeVersionId.matches(versionId)) { "Invalid version identifier" }
         val root = gameDirectory.canonicalFile
         val instanceRoot = instanceDirectory.canonicalFile
-        require(instanceRoot.path.startsWith(root.path + File.separator)) {
+        require(instanceRoot == root || instanceRoot.path.startsWith(root.path + File.separator)) {
             "Instance directory escapes game directory"
         }
         check(instanceRoot.mkdirs() || instanceRoot.isDirectory) {
