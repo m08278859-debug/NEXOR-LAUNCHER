@@ -96,6 +96,10 @@ internal object MinecraftLaunchPlanBuilder {
         if (session != null) {
             require(session.accessToken.isNotBlank()) { "Minecraft account session has no access token" }
             require(effectiveUuid.matches(Regex("[a-f0-9]{32}"))) { "Minecraft account session has an invalid UUID" }
+            require(session.clientId.matches(Regex("(?i)[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"))) {
+                "Minecraft account session has an invalid client ID"
+            }
+            values["clientid"] = session.clientId
             values["auth_access_token"] = session.accessToken
             values["auth_session"] = "token:${session.accessToken}:$effectiveUuid"
             values["auth_xuid"] = session.xuid
