@@ -38,7 +38,7 @@ class MainActivity : ComponentActivity() {
 }
 
 private enum class Page(val label: String) {
-    HOME("Главная"), VERSIONS("Версии"), MODS("Моды"), SETTINGS("Настройки")
+    HOME("Главная"), VERSIONS("Версии"), MODS("Моды"), SETTINGS("Настройки"), GRAPHICS_TEST("Тест графики")
 }
 
 @Composable
