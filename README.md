@@ -59,7 +59,7 @@ requests Java 21 (including Minecraft 1.20.5+). Do not assume a version is
 runnable until its exact metadata and launch path have been validated.
 
 
-## Mod manager (Alpha 0.6.0)
+## Mod manager (Alpha 0.7.0)
 
 The Mods screen can search the public Modrinth API for projects filtered by
 the selected Minecraft version and loader (Fabric, Forge, NeoForge or Quilt).
@@ -71,9 +71,12 @@ isolated profile folder:
 
 Users can also import a local `.jar` using Android's system document picker.
 Imported archives are size-limited and checked as JAR/ZIP files before being
-copied. The list supports enabling/disabling (renaming to
-`.jar.disabled`) and removing installed files. No broad storage permission
-is requested; imported files are copied into the app's private storage.
+copied. The installer follows Modrinth's version dependency records and downloads
+required dependencies recursively after checking each dependency against the
+same Minecraft version and loader. Optional dependencies are not installed
+silently. The list supports enabling/disabling (renaming to `.jar.disabled`)
+and removing installed files. No broad storage permission is requested;
+imported files are copied into the app's private storage.
 
 **Fabric profile installation (Alpha 0.7.0):** the Mods screen can now query
 Fabric Meta for a compatible stable loader, download the official client
