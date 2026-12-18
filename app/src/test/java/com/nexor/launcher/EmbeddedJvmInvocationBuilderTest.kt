@@ -11,12 +11,13 @@ import java.io.File
 class EmbeddedJvmInvocationBuilderTest {
     @get:Rule
     val temporaryFolder = TemporaryFolder()
+    private var configurationIndex = 0
 
     private fun configuration(
         jvmArguments: List<String>,
         gameArguments: List<String> = listOf("--username", "Nexor")
     ): MinecraftLaunchConfiguration {
-        val game = temporaryFolder.newFolder("game")
+        val game = temporaryFolder.newFolder("game-${configurationIndex++}")
         val client = File(game, "client.jar").apply { writeText("test") }
         val library = File(game, "library.jar").apply { writeText("test") }
         return MinecraftLaunchConfiguration(
