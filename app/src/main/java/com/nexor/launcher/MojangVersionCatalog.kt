@@ -43,7 +43,6 @@ object MojangVersionCatalog {
             }
         }
     }
-    }
 
     internal fun readText(address: String, expectedSha1: String? = null): String {
         require(address.startsWith("https://")) { "Only HTTPS metadata URLs are allowed" }
