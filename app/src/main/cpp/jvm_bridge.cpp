@@ -10,6 +10,7 @@
 #define LOGE(...) __android_log_print(ANDROID_LOG_ERROR, LOG_TAG, __VA_ARGS__)
 
 using CreateJavaVmFn = jint (JNICALL *)(JavaVM**, void**, void*);
+constexpr jint kEmbeddedJniVersion18 = 0x00010008;
 
 namespace {
 std::mutex gMutex;
@@ -80,7 +81,7 @@ Java_com_nexor_launcher_JavaRuntimeBridge_probe(
         }
 
         JavaVMInitArgs arguments{};
-        arguments.version = JNI_VERSION_1_8;
+        arguments.version = kEmbeddedJniVersion18;
         arguments.nOptions = static_cast<jint>(options.size());
         arguments.options = options.data();
         arguments.ignoreUnrecognized = JNI_TRUE;
@@ -98,7 +99,7 @@ Java_com_nexor_launcher_JavaRuntimeBridge_probe(
         attachedHere = true;
     } else {
         const jint status = gJavaVm->GetEnv(
-                reinterpret_cast<void**>(&embeddedEnv), JNI_VERSION_1_8);
+                reinterpret_cast<void**>(&embeddedEnv), kEmbeddedJniVersion18);
         if (status == JNI_EDETACHED) {
             if (gJavaVm->AttachCurrentThread(&embeddedEnv, nullptr) != JNI_OK) {
                 return makeResult(env, "ERROR: could not attach thread to OpenJDK");
