@@ -1527,6 +1527,6 @@ private fun ColumnScope.SettingsPage(
             Spacer(Modifier.width(8.dp))
             Text("ПРОВЕРИТЬ OPENGL ES", fontWeight = FontWeight.Bold)
         }
-        FeatureCard(Icons.Default.Info, "О приложении", "NEXOR LAUNCHER · Alpha 0.9.2")
+        FeatureCard(Icons.Default.Info, "О приложении", "NEXOR LAUNCHER · Alpha 0.9.5")
     }
 }
