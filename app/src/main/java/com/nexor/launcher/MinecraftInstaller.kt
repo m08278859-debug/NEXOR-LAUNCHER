@@ -79,16 +79,18 @@ class MinecraftInstaller {
         val librariesDirectory = File(gameDirectory, "libraries")
         val semaphore = Semaphore(4)
         val libraryCounter = AtomicInteger(0)
-        coroutineScope {
-            libraryDownloads.map { artifact ->
-                async(Dispatchers.IO) {
-                    semaphore.withPermit {
-                        val target = safeChild(librariesDirectory, artifact.path)
-                        downloadTo(artifact.url, target, artifact.sha1)
-                        libraryCounter.incrementAndGet()
+        libraryDownloads.chunked(4).forEach { batch ->
+            coroutineScope {
+                batch.map { artifact ->
+                    async(Dispatchers.IO) {
+                        semaphore.withPermit {
+                            val target = safeChild(librariesDirectory, artifact.path)
+                            downloadTo(artifact.url, target, artifact.sha1)
+                            libraryCounter.incrementAndGet()
+                        }
                     }
-                }
-            }.awaitAll()
+                }.awaitAll()
+            }
         }
 
         var downloadedAssets = 0
@@ -100,7 +102,8 @@ class MinecraftInstaller {
             }
             val assetIndexUrl = assetIndexInfo.optString("url")
             require(assetIndexUrl.startsWith("https://")) { "Invalid asset index URL" }
-            val indexFile = File(File(gameDirectory, "assets/indexes"), "$assetIndexId.json")
+            require(assetIndexId.matches(Regex("[A-Za-z0-9._-]{1,120}"))) { "Invalid asset index id" }
+            val indexFile = safeChild(File(gameDirectory, "assets/indexes"), "$assetIndexId.json")
             downloadTo(assetIndexUrl, indexFile, assetIndexInfo.optString("sha1").takeIf { it.isNotBlank() })
 
             val objects = JSONObject(indexFile.readText(Charsets.UTF_8)).optJSONObject("objects")
@@ -176,7 +179,9 @@ class MinecraftInstaller {
         val groupPath = parts[0].replace('.', '/')
         val artifact = parts[1]
         val version = parts[2]
-        val classifier = parts.getOrNull(3)?.let { "-$it" } ?: ""
+        val classifierValue = parts.getOrNull(3)
+        if (classifierValue?.startsWith("natives") == true) return null
+        val classifier = classifierValue?.let { "-$it" } ?: ""
         val fileName = "$artifact-$version$classifier.jar"
         val relativePath = "$groupPath/$artifact/$version/$fileName"
         val base = library.optString("url", "https://libraries.minecraft.net/")
