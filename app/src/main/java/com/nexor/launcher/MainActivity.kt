@@ -248,7 +248,7 @@ private fun NexorApp() {
                     }
                     Spacer(Modifier.weight(1f))
                     Surface(color = Green.copy(alpha = .12f), shape = RoundedCornerShape(20.dp)) {
-                        Text("ALPHA 0.5", color = Green, modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        Text("ALPHA 0.5.1", color = Green, modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp), fontSize = 10.sp, fontWeight = FontWeight.Bold)
                     }
                 }
                 Spacer(Modifier.height(24.dp))
@@ -382,7 +382,7 @@ private fun HomePage(
                     Text(if (runtimeStatus.startsWith("OK:")) "ПРОВЕРИТЬ JAVA $runtimeMajor" else "УСТАНОВИТЬ / ПРОВЕРИТЬ JAVA $runtimeMajor")
                 }
             }
-            Text("Проверка запуска JVM не означает, что графический движок Minecraft уже готов.", color = Muted, fontSize = 10.sp)
+            Text("Проверка библиотеки HotSpot не запускает JVM и не означает, что графический движок Minecraft уже готов.", color = Muted, fontSize = 10.sp)
             Spacer(Modifier.height(14.dp))
             OutlinedButton(
                 onClick = onInspectLaunchPlan,
@@ -408,7 +408,7 @@ private fun HomePage(
     Spacer(Modifier.height(18.dp))
     Text("СЛЕДУЮЩИЕ СИСТЕМЫ", color = Muted, fontSize = 11.sp, letterSpacing = 1.2.sp)
     Spacer(Modifier.height(10.dp))
-    FeatureCard(Icons.Default.PlayArrow, "Android Java Runtime", "Добавлены отдельные ARM64 runtime Java 17 и 21 с проверкой SHA-256 и запуском HotSpot через JNI.")
+    FeatureCard(Icons.Default.PlayArrow, "Android Java Runtime", "Добавлены ARM64 runtime Java 17 и 21 с проверкой SHA-256 и проверкой нативной библиотеки HotSpot через JNI.")
     FeatureCard(Icons.Default.Extension, "Forge / Fabric / NeoForge", "Модифицированные профили подключим после базового запуска.")
     FeatureCard(Icons.Default.Security, "Проверка файлов", "Загружаемые файлы проверяются по SHA-1 из метаданных Mojang.")
 }
@@ -560,5 +560,5 @@ private fun SettingsPage(onOpenGraphics: () -> Unit) {
         Spacer(Modifier.width(8.dp))
         Text("ПРОВЕРИТЬ OPENGL ES", fontWeight = FontWeight.Bold)
     }
-    FeatureCard(Icons.Default.Info, "О приложении", "NEXOR LAUNCHER · Alpha 0.5")
+    FeatureCard(Icons.Default.Info, "О приложении", "NEXOR LAUNCHER · Alpha 0.5.1")
 }
