@@ -10,6 +10,9 @@ import org.junit.rules.TemporaryFolder
 import java.io.File
 
 class MinecraftLaunchConfigurationBuilderTest {
+    @get:Rule
+    val temporaryFolder = TemporaryFolder()
+
     private fun writeArm64Library(file: File) {
         file.parentFile?.mkdirs()
         val header = ByteArray(64)
@@ -26,29 +29,64 @@ class MinecraftLaunchConfigurationBuilderTest {
         file.writeBytes(header)
     }
 
-    @get:Rule
-    val temporaryFolder = TemporaryFolder()
+    private fun createJavaRuntime(major: Int): File {
+        val javaHome = temporaryFolder.newFolder("java-$major")
+        File(javaHome, "release").writeText("JAVA_VERSION=\"$major.0.1\"")
+        writeArm64Library(File(javaHome, "lib/server/libjvm.so"))
+        return javaHome
+    }
 
-    @Test
-    fun createsCompleteJvmArgumentsForFabricProfileAndAndroidLibraries() {
-        val root = temporaryFolder.newFolder("game")
-        val versionId = "fabric-loader-0.16.10-1.20.1"
+    private fun createVersion(root: File, versionId: String): File {
         val versionDirectory = File(root, "versions/$versionId").apply { mkdirs() }
         File(versionDirectory, "$versionId.jar").writeText("client")
-        val instance = File(root, "profiles/1.20.1/fabric").apply { mkdirs() }
-        val javaHome = temporaryFolder.newFolder("java")
-        File(javaHome, "release").writeText("JAVA_VERSION=\"17.0.12\"")
-        File(javaHome, "lib/server").mkdirs()
-        writeArm64Library(File(javaHome, "lib/server/libjvm.so"))
-        val nativeDirectory = File(root, "native/android-arm64").apply { mkdirs() }
-        listOf("liblwjgl.so", "liblwjgl_opengl.so", "liblwjgl_glfw.so", "libglfw.so", "liblwjgl_openal.so", "libopenal.so", "liblwjgl_stb.so")
-            .forEach { writeArm64Library(File(nativeDirectory, it)) }
+        return File(root, "profiles/$versionId/default").apply { mkdirs() }
+    }
 
+    private fun createLibrary(root: File, coordinate: String): File {
+        val parts = coordinate.split(':')
+        val groupPath = parts[0].replace('.', '/')
+        val artifact = parts[1]
+        val version = parts[2]
+        return File(
+            root,
+            "libraries/$groupPath/$artifact/$version/$artifact-$version.jar"
+        ).apply {
+            parentFile?.mkdirs()
+            writeText("library")
+        }
+    }
+
+    private fun createNativeSet(root: File, names: List<String>): File {
+        val nativeDirectory = File(root, "native/android-arm64").apply { mkdirs() }
+        names.forEach { writeArm64Library(File(nativeDirectory, it)) }
+        return nativeDirectory
+    }
+
+    @Test
+    fun createsCompleteJvmArgumentsForGlfwGeneration() {
+        val root = temporaryFolder.newFolder("glfw-game")
+        val versionId = "fabric-loader-0.16.10-1.20.1"
+        val instance = createVersion(root, versionId)
+        val javaHome = createJavaRuntime(17)
+        val lwjglGlfwJar = createLibrary(root, "org.lwjgl:lwjgl-glfw:3.3.1")
+        val nativeDirectory = createNativeSet(
+            root,
+            listOf(
+                "liblwjgl.so",
+                "liblwjgl_opengl.so",
+                "liblwjgl_glfw.so",
+                "libglfw.so",
+                "liblwjgl_openal.so",
+                "libopenal.so",
+                "liblwjgl_stb.so"
+            )
+        )
         val metadata = JSONObject(
             """
             {
               "javaVersion":{"majorVersion":17},
               "mainClass":"net.fabricmc.loader.impl.launch.knot.KnotClient",
+              "libraries":[{"name":"org.lwjgl:lwjgl-glfw:3.3.1"}],
               "arguments":{
                 "jvm":["-Xmx1G","-cp","${'$'}{classpath}","-Djava.library.path=${'$'}{natives_directory}"],
                 "game":["--gameDir","${'$'}{game_directory}"]
@@ -71,34 +109,100 @@ class MinecraftLaunchConfigurationBuilderTest {
             nativeLibraryDirectory = nativeDirectory
         )
 
+        assertEquals(MinecraftWindowingBackend.GLFW, plan.windowingBackend)
         assertEquals(instance.canonicalPath, config.workingDirectory.canonicalPath)
+        assertEquals(MinecraftWindowingBackend.GLFW, config.windowingBackend)
         assertEquals("net.fabricmc.loader.impl.launch.knot.KnotClient", config.mainClass)
+        assertTrue(config.classpath.contains(lwjglGlfwJar))
         assertTrue(config.jvmArguments.contains("-cp"))
-        assertTrue(config.jvmArguments.any { it == config.classpath.joinToString(File.pathSeparator) { f -> f.absolutePath } })
-        assertTrue(config.jvmArguments.any { it == "-Djava.library.path=" + nativeDirectory.canonicalPath })
-        assertTrue(config.jvmArguments.any { it == "-Duser.dir=" + instance.canonicalPath })
+        assertTrue(config.jvmArguments.any {
+            it == config.classpath.joinToString(File.pathSeparator) { file -> file.absolutePath }
+        })
+        assertTrue(config.jvmArguments.any {
+            it == "-Djava.library.path=" + nativeDirectory.canonicalPath
+        })
+        assertTrue(config.jvmArguments.any {
+            it == "-Duser.dir=" + instance.canonicalPath
+        })
         assertEquals(instance.canonicalPath, config.gameArguments[1])
         assertEquals(config.jvmArguments + config.mainClass + config.gameArguments, config.mainArguments)
     }
 
     @Test
-    fun refusesToBuildWhenAndroidGlfwBackendIsIncomplete() {
-        val root = temporaryFolder.newFolder("game")
+    fun selectsSdl3NativeSetForNewMinecraftMetadata() {
+        val root = temporaryFolder.newFolder("sdl3-game")
+        val versionId = "26.3"
+        val instance = createVersion(root, versionId)
+        val javaHome = createJavaRuntime(25)
+        val sdlJar = createLibrary(root, "org.lwjgl:lwjgl-sdl:3.4.3")
+        val nativeDirectory = createNativeSet(
+            root,
+            listOf(
+                "libSDL3.so",
+                "liblwjgl.so",
+                "liblwjgl_opengl.so",
+                "liblwjgl_stb.so",
+                "liblwjgl_vma.so",
+                "libshaderc.so",
+                "libspirv-cross.so",
+                "libfreetype.so",
+                "libopenal.so"
+            )
+        )
+        val metadata = JSONObject(
+            """
+            {
+              "javaVersion":{"majorVersion":25},
+              "mainClass":"net.minecraft.client.main.Main",
+              "libraries":[{"name":"org.lwjgl:lwjgl-sdl:3.4.3"}],
+              "arguments":{"jvm":["-Xmx2G"],"game":[]}
+            }
+            """.trimIndent()
+        )
+        val plan = MinecraftLaunchPlanBuilder.build(
+            versionId = versionId,
+            metadata = metadata,
+            gameDirectory = root,
+            runtimeHome = javaHome,
+            instanceDirectory = instance
+        )
+
+        assertEquals(MinecraftWindowingBackend.SDL3, plan.windowingBackend)
+        assertTrue(plan.classpath.contains(sdlJar))
+
+        val configuration = MinecraftLaunchConfigurationBuilder.build(
+            plan = plan,
+            runtimeHome = javaHome,
+            gameRoot = root,
+            nativeLibraryDirectory = nativeDirectory
+        )
+
+        assertEquals(MinecraftWindowingBackend.SDL3, configuration.windowingBackend)
+    }
+
+    @Test
+    fun refusesToBuildWhenGlfwBackendIsIncomplete() {
+        val root = temporaryFolder.newFolder("missing-glfw-game")
         val versionId = "1.20.1"
-        val versionDirectory = File(root, "versions/$versionId").apply { mkdirs() }
-        File(versionDirectory, "$versionId.jar").writeText("client")
-        val javaHome = temporaryFolder.newFolder("java")
-        File(javaHome, "release").writeText("JAVA_VERSION=\"17.0.12\"")
-        File(javaHome, "lib/server").mkdirs()
-        writeArm64Library(File(javaHome, "lib/server/libjvm.so"))
-        val nativeDirectory = File(root, "native/android-arm64").apply { mkdirs() }
-        listOf("liblwjgl.so", "liblwjgl_opengl.so", "liblwjgl_openal.so", "libopenal.so", "liblwjgl_stb.so")
-            .forEach { writeArm64Library(File(nativeDirectory, it)) }
+        val instance = createVersion(root, versionId)
+        val javaHome = createJavaRuntime(17)
+        createLibrary(root, "org.lwjgl:lwjgl-glfw:3.3.1")
+        val nativeDirectory = createNativeSet(
+            root,
+            listOf(
+                "liblwjgl.so",
+                "liblwjgl_opengl.so",
+                "liblwjgl_openal.so",
+                "libopenal.so",
+                "liblwjgl_stb.so"
+            )
+        )
         val metadata = JSONObject(
             """
             {
               "javaVersion":{"majorVersion":17},
               "mainClass":"net.minecraft.client.main.Main",
+              "libraries":[{"name":"org.lwjgl:lwjgl-glfw:3.3.1"}],
               "arguments":{"jvm":["-Xmx1G"],"game":[]}
             }
             """.trimIndent()
@@ -107,7 +211,8 @@ class MinecraftLaunchConfigurationBuilderTest {
             versionId = versionId,
             metadata = metadata,
             gameDirectory = root,
-            runtimeHome = javaHome
+            runtimeHome = javaHome,
+            instanceDirectory = instance
         )
 
         val error = runCatching {
@@ -119,23 +224,63 @@ class MinecraftLaunchConfigurationBuilderTest {
     }
 
     @Test
+    fun refusesToBuildLegacyLwjgl2UntilItsAndroidAdapterExists() {
+        val root = temporaryFolder.newFolder("legacy-lwjgl-game")
+        val versionId = "1.7.10"
+        val instance = createVersion(root, versionId)
+        val javaHome = createJavaRuntime(8)
+        createLibrary(root, "org.lwjgl.lwjgl:lwjgl:2.9.4")
+        val nativeDirectory = createNativeSet(root, emptyList())
+        val metadata = JSONObject(
+            """
+            {
+              "mainClass":"net.minecraft.client.Minecraft",
+              "libraries":[{"name":"org.lwjgl.lwjgl:lwjgl:2.9.4"}],
+              "minecraftArguments":"--username Player"
+            }
+            """.trimIndent()
+        )
+        val plan = MinecraftLaunchPlanBuilder.build(
+            versionId = versionId,
+            metadata = metadata,
+            gameDirectory = root,
+            runtimeHome = javaHome,
+            instanceDirectory = instance
+        )
+
+        val error = runCatching {
+            MinecraftLaunchConfigurationBuilder.build(plan, javaHome, root, nativeDirectory)
+        }.exceptionOrNull()
+
+        assertTrue(error is IllegalStateException)
+        assertTrue(error?.message.orEmpty().contains("LWJGL 2"))
+    }
+
+    @Test
     fun refusesToBuildWhenAnUnsupportedPlaceholderRemainsUnresolved() {
-        val root = temporaryFolder.newFolder("game")
+        val root = temporaryFolder.newFolder("unresolved-game")
         val versionId = "1.20.1"
-        val versionDirectory = File(root, "versions/$versionId").apply { mkdirs() }
-        File(versionDirectory, "$versionId.jar").writeText("client")
-        val javaHome = temporaryFolder.newFolder("java")
-        File(javaHome, "release").writeText("JAVA_VERSION=\"17.0.12\"")
-        File(javaHome, "lib/server").mkdirs()
-        writeArm64Library(File(javaHome, "lib/server/libjvm.so"))
-        val nativeDirectory = File(root, "native/android-arm64").apply { mkdirs() }
-        listOf("liblwjgl.so", "liblwjgl_opengl.so", "liblwjgl_glfw.so", "libglfw.so", "liblwjgl_openal.so", "libopenal.so", "liblwjgl_stb.so")
-            .forEach { writeArm64Library(File(nativeDirectory, it)) }
+        val instance = createVersion(root, versionId)
+        val javaHome = createJavaRuntime(17)
+        createLibrary(root, "org.lwjgl:lwjgl-glfw:3.3.1")
+        val nativeDirectory = createNativeSet(
+            root,
+            listOf(
+                "liblwjgl.so",
+                "liblwjgl_opengl.so",
+                "liblwjgl_glfw.so",
+                "libglfw.so",
+                "liblwjgl_openal.so",
+                "libopenal.so",
+                "liblwjgl_stb.so"
+            )
+        )
         val metadata = JSONObject(
             """
             {
               "javaVersion":{"majorVersion":17},
               "mainClass":"net.minecraft.client.main.Main",
+              "libraries":[{"name":"org.lwjgl:lwjgl-glfw:3.3.1"}],
               "arguments":{
                 "jvm":["-Xmx1G"],
                 "game":["--accessToken","${'$'}{unsupported_future_placeholder}"]
@@ -147,7 +292,8 @@ class MinecraftLaunchConfigurationBuilderTest {
             versionId = versionId,
             metadata = metadata,
             gameDirectory = root,
-            runtimeHome = javaHome
+            runtimeHome = javaHome,
+            instanceDirectory = instance
         )
 
         val error = runCatching {
