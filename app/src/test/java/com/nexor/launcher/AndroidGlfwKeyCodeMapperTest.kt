@@ -38,7 +38,7 @@ class AndroidGlfwKeyCodeMapperTest {
         val adapter = AndroidGameInputAdapter(
             keySink = { _, _ -> },
             touchSink = { _, _, _, _ -> },
-            mouseMoveSink = { dx, dy -> deltas += dx to dy },
+            mouseMoveSink = { dx, dy, _, _ -> deltas += dx to dy },
             mouseButtonSink = { _, action, _, _ -> clicks += action },
             scrollSink = { _, _ -> }
         )
@@ -59,7 +59,7 @@ class AndroidGlfwKeyCodeMapperTest {
         val adapter = AndroidGameInputAdapter(
             keySink = { _, _ -> },
             touchSink = { _, _, _, _ -> },
-            mouseMoveSink = { _, _ -> },
+            mouseMoveSink = { _, _, _, _ -> },
             mouseButtonSink = { button, action, x, y ->
                 clicks += button to action
                 positions += x to y
