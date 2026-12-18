@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.json.JSONObject
 import java.io.File
 
 private val Night = Color(0xFF0B1110)
@@ -52,6 +53,8 @@ private fun NexorApp() {
     var runtimeMajor by remember { mutableIntStateOf(17) }
     var runtimeStatus by remember { mutableStateOf("Java 17 ещё не установлена") }
     var runtimeInstalling by remember { mutableStateOf(false) }
+    var planChecking by remember { mutableStateOf(false) }
+    var planStatus by remember { mutableStateOf("План запуска ещё не проверялся") }
 
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -139,6 +142,58 @@ private fun NexorApp() {
         }
     }
 
+    fun inspectLaunchPlan() {
+        if (planChecking) return
+        scope.launch {
+            planChecking = true
+            planStatus = "Проверяем установленные файлы и аргументы…"
+            try {
+                val gameDirectory = File(context.filesDir, "minecraft")
+                val versionDirectory = File(File(gameDirectory, "versions"), selectedVersion)
+                val effectiveMetadataFile = File(versionDirectory, "$selectedVersion.effective.json")
+                check(effectiveMetadataFile.isFile) {
+                    "Сначала установи Minecraft $selectedVersion на вкладке «Версии»."
+                }
+                val metadata = withContext(Dispatchers.IO) {
+                    JSONObject(effectiveMetadataFile.readText(Charsets.UTF_8))
+                }
+                val requiredJava = metadata.optJSONObject("javaVersion")?.optInt("majorVersion") ?: 8
+                check(requiredJava in JavaRuntimeManager.supportedMajors()) {
+                    "Для Minecraft нужна Java $requiredJava; этот runtime пока не подключён."
+                }
+                check(JavaRuntimeManager.isInstalled(context.filesDir, requiredJava)) {
+                    "Сначала установи Java $requiredJava на главной странице."
+                }
+                val plan = withContext(Dispatchers.IO) {
+                    MinecraftLaunchPlanBuilder.build(
+                        versionId = selectedVersion,
+                        metadata = metadata,
+                        gameDirectory = gameDirectory,
+                        runtimeHome = JavaRuntimeManager.runtimeHome(context.filesDir, requiredJava)
+                    )
+                }
+                val missing = plan.unresolvedPlaceholders.take(6).joinToString(", ")
+                planStatus = buildString {
+                    append("План собран: Java ${plan.javaMajor}, главный класс ${plan.mainClass}, ")
+                    append("classpath-файлов: ${plan.classpath.size}, пропущено библиотек: ${plan.skippedLibraries}. ")
+                    if (plan.unresolvedPlaceholders.isEmpty()) {
+                        append("Незаполненных подстановок нет.")
+                    } else {
+                        append("Не заполнены: ")
+                        append(missing)
+                        if (plan.unresolvedPlaceholders.size > 6) append(" и другие")
+                        append(".")
+                    }
+                    append(" Это диагностика, не запуск игры.")
+                }
+            } catch (error: Exception) {
+                planStatus = "Проверка не пройдена: ${error.message ?: error.javaClass.simpleName}"
+            } finally {
+                planChecking = false
+            }
+        }
+    }
+
     MaterialTheme(
         colorScheme = darkColorScheme(
             primary = Green,
@@ -197,7 +252,7 @@ private fun NexorApp() {
                     }
                     Spacer(Modifier.weight(1f))
                     Surface(color = Green.copy(alpha = .12f), shape = RoundedCornerShape(20.dp)) {
-                        Text("ALPHA 0.4", color = Green, modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        Text("ALPHA 0.5", color = Green, modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp), fontSize = 10.sp, fontWeight = FontWeight.Bold)
                     }
                 }
                 Spacer(Modifier.height(24.dp))
@@ -210,6 +265,9 @@ private fun NexorApp() {
                         runtimeMajor = runtimeMajor,
                         onRuntimeMajorChange = { runtimeMajor = it },
                         onInstallRuntime = { installOrCheckJava(runtimeMajor) },
+                        planStatus = planStatus,
+                        planChecking = planChecking,
+                        onInspectLaunchPlan = { inspectLaunchPlan() },
                         onVersions = { page = Page.VERSIONS }
                     )
                     Page.VERSIONS -> VersionsPage(
@@ -253,6 +311,9 @@ private fun HomePage(
     runtimeMajor: Int,
     onRuntimeMajorChange: (Int) -> Unit,
     onInstallRuntime: () -> Unit,
+    planStatus: String,
+    planChecking: Boolean,
+    onInspectLaunchPlan: () -> Unit,
     onVersions: () -> Unit
 ) {
     Text("ТВОЯ ИГРА. ТВОИ ПРАВИЛА.", color = Muted, fontSize = 11.sp, letterSpacing = 1.4.sp)
@@ -326,6 +387,26 @@ private fun HomePage(
                 }
             }
             Text("Проверка запуска JVM не означает, что графический движок Minecraft уже готов.", color = Muted, fontSize = 10.sp)
+            Spacer(Modifier.height(14.dp))
+            OutlinedButton(
+                onClick = onInspectLaunchPlan,
+                enabled = !planChecking,
+                modifier = Modifier.fillMaxWidth(),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = Green),
+                border = androidx.compose.foundation.BorderStroke(1.dp, Green.copy(alpha = .7f))
+            ) {
+                if (planChecking) {
+                    CircularProgressIndicator(modifier = Modifier.size(16.dp), color = Green, strokeWidth = 2.dp)
+                    Spacer(Modifier.width(8.dp))
+                    Text("ПРОВЕРЯЕМ ПЛАН…")
+                } else {
+                    Icon(Icons.Default.FactCheck, contentDescription = null)
+                    Spacer(Modifier.width(8.dp))
+                    Text("ПРОВЕРИТЬ ПОДГОТОВКУ К ЗАПУСКУ")
+                }
+            }
+            Text(planStatus, color = Muted, fontSize = 11.sp)
+            Text("Эта проверка не запускает Minecraft: Android-графический адаптер и авторизация ещё не готовы.", color = Muted, fontSize = 10.sp)
         }
     }
     Spacer(Modifier.height(18.dp))
@@ -483,5 +564,5 @@ private fun SettingsPage(onOpenGraphics: () -> Unit) {
         Spacer(Modifier.width(8.dp))
         Text("ПРОВЕРИТЬ OPENGL ES", fontWeight = FontWeight.Bold)
     }
-    FeatureCard(Icons.Default.Info, "О приложении", "NEXOR LAUNCHER · Alpha 0.4")
+    FeatureCard(Icons.Default.Info, "О приложении", "NEXOR LAUNCHER · Alpha 0.5")
 }
