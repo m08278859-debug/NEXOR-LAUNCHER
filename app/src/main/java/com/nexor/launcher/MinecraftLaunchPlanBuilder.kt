@@ -19,10 +19,15 @@ internal data class MinecraftLaunchPlan(
     val gameArguments: List<String>,
     val unresolvedPlaceholders: Set<String>,
     val missingLibraries: List<String>,
+    val missingFiles: List<String>,
+    val missingAssetObjects: Int,
     val skippedLibraries: Int
 ) {
     val isMetadataComplete: Boolean
-        get() = unresolvedPlaceholders.isEmpty() && missingLibraries.isEmpty()
+        get() = unresolvedPlaceholders.isEmpty() &&
+            missingLibraries.isEmpty() &&
+            missingFiles.isEmpty() &&
+            missingAssetObjects == 0
 }
 
 internal object MinecraftLaunchPlanBuilder {
@@ -79,14 +84,42 @@ internal object MinecraftLaunchPlanBuilder {
         val loggingFile = metadata.optJSONObject("logging")?.optJSONObject("client")
             ?.optJSONObject("file")
         val loggingId = loggingFile?.optString("id")?.takeIf { it.isNotBlank() }
+        val missingFiles = mutableListOf<String>()
         if (loggingId != null) {
             require(loggingId.matches(Regex("[A-Za-z0-9._-]{1,120}"))) {
                 "Invalid logging configuration id"
             }
-            values["path"] = safeChild(
-                File(root, "assets/log_configs"),
-                loggingId
-            ).absolutePath
+            val loggingPath = safeChild(File(root, "assets/log_configs"), loggingId)
+            values["path"] = loggingPath.absolutePath
+            if (!loggingPath.isFile) {
+                missingFiles.add(loggingPath.relativeTo(root).invariantSeparatorsPath)
+            }
+        }
+        var missingAssetObjects = 0
+        if (metadata.has("assetIndex") || metadata.has("assets")) {
+            val indexFile = safeChild(
+                File(root, "assets/indexes"),
+                "$assetIndex.json"
+            )
+            if (!indexFile.isFile) {
+                missingFiles.add(indexFile.relativeTo(root).invariantSeparatorsPath)
+            } else {
+                val indexJson = JSONObject(indexFile.readText(Charsets.UTF_8))
+                val objects = indexJson.optJSONObject("objects")
+                if (objects != null) {
+                    val keys = objects.keys()
+                    while (keys.hasNext()) {
+                        val key = keys.next()
+                        val hash = objects.optJSONObject(key)?.optString("hash").orEmpty().lowercase()
+                        if (!hash.matches(Regex("[a-f0-9]{40}"))) continue
+                        val objectFile = safeChild(
+                            File(root, "assets/objects"),
+                            "${hash.substring(0, 2)}/$hash"
+                        )
+                        if (!objectFile.isFile) missingAssetObjects++
+                    }
+                }
+            }
         }
         width?.takeIf { it > 0 }?.let { values["resolution_width"] = it.toString() }
         height?.takeIf { it > 0 }?.let { values["resolution_height"] = it.toString() }
@@ -153,6 +186,8 @@ internal object MinecraftLaunchPlanBuilder {
             gameArguments = gameArguments,
             unresolvedPlaceholders = unresolved,
             missingLibraries = missingLibraries,
+            missingFiles = missingFiles,
+            missingAssetObjects = missingAssetObjects,
             skippedLibraries = skippedLibraries
         )
     }
