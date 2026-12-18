@@ -62,8 +62,15 @@ internal object MinecraftLaunchConfigurationBuilder {
             "HotSpot libjvm.so не найдена в выбранном Java runtime"
         }
         AndroidElfVerifier.requireArm64SharedLibrary(jvmLibrary)
-        check(File(javaHome, "release").isFile) {
+        val releaseFile = File(javaHome, "release")
+        check(releaseFile.isFile) {
             "В Java runtime отсутствует release metadata"
+        }
+        val installedJavaMajor = JavaRuntimeManager.javaMajorFromRelease(
+            releaseFile.readText(Charsets.UTF_8)
+        ) ?: throw IllegalStateException("Не удалось определить версию установленной Java")
+        check(installedJavaMajor >= plan.javaMajor) {
+            "Minecraft требует Java ${plan.javaMajor}, а выбранный runtime — Java $installedJavaMajor"
         }
 
         val workingDirectory = plan.instanceDirectory.canonicalFile
