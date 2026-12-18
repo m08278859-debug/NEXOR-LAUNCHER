@@ -691,6 +691,12 @@ private fun ModsPage(
     var quiltProfileId by remember(version) {
         mutableStateOf(QuiltProfileInstaller.findInstalledProfile(version, gameDirectory))
     }
+    var forgeProfileId by remember(version) {
+        mutableStateOf(ForgeNeoForgeInstaller.findInstalledProfileId(gameDirectory, version, ExternalModLoader.FORGE))
+    }
+    var neoForgeProfileId by remember(version) {
+        mutableStateOf(ForgeNeoForgeInstaller.findInstalledProfileId(gameDirectory, version, ExternalModLoader.NEOFORGE))
+    }
 
     fun refreshInstalled() {
         installed = ModsStore.list(gameDirectory, version, loader)
@@ -728,6 +734,112 @@ private fun ModsPage(
                 status = "Quilt ${result.loaderVersion} установлен. Библиотек: ${result.downloadedLibraries}. Профиль подготовлен отдельно."
             } catch (error: Exception) {
                 status = "Установка Quilt не выполнена: ${error.message ?: error.javaClass.simpleName}"
+            } finally {
+                busyAction = ""
+            }
+        }
+    }
+
+    fun installExternalLoader(loaderToInstall: ExternalModLoader) {
+        if (busyAction.isNotEmpty()) return
+        scope.launch {
+            busyAction = "${loaderToInstall.id}-install"
+            status = "Подготавливаем официальный установщик ${loaderToInstall.label}…"
+            try {
+                val vanillaMetadataFile = File(
+                    File(gameDirectory, "versions/$version"),
+                    "$version.effective.json"
+                )
+                val requiredJava = withContext(Dispatchers.IO) {
+                    check(vanillaMetadataFile.isFile) {
+                        "Сначала установи Minecraft $version на вкладке «Версии»."
+                    }
+                    JSONObject(vanillaMetadataFile.readText(Charsets.UTF_8))
+                        .optJSONObject("javaVersion")?.optInt("majorVersion") ?: 17
+                }
+                val runtimeMajorForInstaller = JavaRuntimeManager.runtimeMajorFor(requiredJava)
+                    ?: throw IllegalStateException("Для этого профиля нужна Java $requiredJava; Android-runtime не подключён.")
+                check(JavaRuntimeManager.isInstalled(context.filesDir, runtimeMajorForInstaller)) {
+                    "Сначала установи Android OpenJDK $runtimeMajorForInstaller на главной странице."
+                }
+                val result = ForgeNeoForgeInstaller.install(
+                    loader = loaderToInstall,
+                    minecraftVersion = version,
+                    gameDirectory = gameDirectory,
+                    runtimeHome = JavaRuntimeManager.runtimeHome(context.filesDir, runtimeMajorForInstaller),
+                    onProgress = { message ->
+                        withContext(Dispatchers.Main.immediate) { status = message }
+                    }
+                )
+                when (loaderToInstall) {
+                    ExternalModLoader.FORGE -> forgeProfileId = result.profileId
+                    ExternalModLoader.NEOFORGE -> neoForgeProfileId = result.profileId
+                }
+                status = "${loaderToInstall.label} ${result.loaderVersion} установлен официальным установщиком. Профиль: ${result.profileId}. Журнал: ${result.installerLog.name}."
+            } catch (error: Exception) {
+                status = "Установка ${loaderToInstall.label} не выполнена: ${error.message ?: error.javaClass.simpleName}"
+            } finally {
+                busyAction = ""
+            }
+        }
+    }
+
+    fun inspectExternalLoader(loaderToInspect: ExternalModLoader, profileId: String?) {
+        val installedProfile = profileId ?: return
+        if (busyAction.isNotEmpty()) return
+        scope.launch {
+            busyAction = "${loaderToInspect.id}-check"
+            status = "Проверяем профиль ${loaderToInspect.label}…"
+            try {
+                val metadataFile = File(
+                    File(gameDirectory, "versions/$installedProfile"),
+                    "$installedProfile.effective.json"
+                )
+                val metadata = withContext(Dispatchers.IO) {
+                    check(metadataFile.isFile) { "Эффективный JSON профиля не найден" }
+                    JSONObject(metadataFile.readText(Charsets.UTF_8))
+                }
+                val javaMajor = metadata.optJSONObject("javaVersion")?.optInt("majorVersion") ?: 8
+                val runtimeMajorForProfile = JavaRuntimeManager.runtimeMajorFor(javaMajor)
+                    ?: throw IllegalStateException("Профилю нужна Java $javaMajor; подходящий Android-runtime не подключён.")
+                check(JavaRuntimeManager.isInstalled(context.filesDir, runtimeMajorForProfile)) {
+                    "Сначала установи Android OpenJDK $runtimeMajorForProfile на главной странице."
+                }
+                val instanceDirectory = File(gameDirectory, "profiles/$version/${loaderToInspect.id}")
+                val plan = withContext(Dispatchers.IO) {
+                    MinecraftLaunchPlanBuilder.build(
+                        versionId = installedProfile,
+                        metadata = metadata,
+                        gameDirectory = gameDirectory,
+                        runtimeHome = JavaRuntimeManager.runtimeHome(context.filesDir, runtimeMajorForProfile),
+                        playerName = playerName,
+                        instanceDirectory = instanceDirectory
+                    )
+                }
+                val configurationCheck = withContext(Dispatchers.IO) {
+                    runCatching {
+                        MinecraftLaunchConfigurationBuilder.build(
+                            plan = plan,
+                            runtimeHome = JavaRuntimeManager.runtimeHome(context.filesDir, runtimeMajorForProfile),
+                            gameRoot = gameDirectory,
+                            nativeLibraryDirectory = File(gameDirectory, "native/android-arm64")
+                        )
+                    }
+                }
+                status = buildString {
+                    append("Профиль ${loaderToInspect.label}: ${plan.mainClass}; Java ${plan.javaMajor}; backend: ${plan.windowingBackend.displayName}; библиотек classpath: ${plan.classpath.size}. ")
+                    append("Недостающих библиотек: ${plan.missingLibraries.size}; файлов: ${plan.missingFiles.size}; ресурсов: ${plan.missingAssetObjects}. ")
+                    if (configurationCheck.isSuccess) {
+                        append("Подготовка JVM корректна. Запуск Minecraft пока заблокирован Android backend.")
+                    } else {
+                        append("Запуск пока заблокирован: ")
+                        append(configurationCheck.exceptionOrNull()?.message ?: "Android backend не готов")
+                        append(".")
+                    }
+                    append(" Это проверка подготовки, не запуск игры.")
+                }
+            } catch (error: Exception) {
+                status = "Профиль ${loaderToInspect.label} не прошёл проверку: ${error.message ?: error.javaClass.simpleName}"
             } finally {
                 busyAction = ""
             }
@@ -1027,9 +1139,77 @@ private fun ModsPage(
                     Text("ПРОВЕРИТЬ QUILT-ПРОФИЛЬ")
                 }
             }
+        } else if (loader == "forge") {
+            Spacer(Modifier.height(8.dp))
+            Text(
+                "Скачивается официальный Forge installer с Maven, после проверки SHA-1 он запускается отдельно от процесса лаунчера.",
+                color = Muted,
+                fontSize = 11.sp
+            )
+            Button(
+                onClick = { installExternalLoader(ExternalModLoader.FORGE) },
+                enabled = busyAction.isEmpty(),
+                modifier = Modifier.fillMaxWidth(),
+                colors = ButtonDefaults.buttonColors(containerColor = Green, contentColor = Night)
+            ) {
+                if (busyAction == "forge-install") {
+                    CircularProgressIndicator(modifier = Modifier.size(18.dp), color = Night, strokeWidth = 2.dp)
+                    Spacer(Modifier.width(8.dp))
+                }
+                Text(if (forgeProfileId == null) "УСТАНОВИТЬ FORGE" else "ПЕРЕУСТАНОВИТЬ FORGE")
+            }
+            if (forgeProfileId != null) {
+                Text("Forge профиль: $forgeProfileId", color = Green, fontSize = 10.sp)
+                OutlinedButton(
+                    onClick = { inspectExternalLoader(ExternalModLoader.FORGE, forgeProfileId) },
+                    enabled = busyAction.isEmpty(),
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Green)
+                ) {
+                    if (busyAction == "forge-check") {
+                        CircularProgressIndicator(modifier = Modifier.size(16.dp), color = Green, strokeWidth = 2.dp)
+                        Spacer(Modifier.width(8.dp))
+                    }
+                    Text("ПРОВЕРИТЬ FORGE-ПРОФИЛЬ")
+                }
+            }
+        } else if (loader == "neoforge") {
+            Spacer(Modifier.height(8.dp))
+            Text(
+                "NeoForge installer получает точную совместимую версию из официального Maven. Для Minecraft 1.20.1 используется отдельная legacy-линия NeoForged.",
+                color = Muted,
+                fontSize = 11.sp
+            )
+            Button(
+                onClick = { installExternalLoader(ExternalModLoader.NEOFORGE) },
+                enabled = busyAction.isEmpty(),
+                modifier = Modifier.fillMaxWidth(),
+                colors = ButtonDefaults.buttonColors(containerColor = Green, contentColor = Night)
+            ) {
+                if (busyAction == "neoforge-install") {
+                    CircularProgressIndicator(modifier = Modifier.size(18.dp), color = Night, strokeWidth = 2.dp)
+                    Spacer(Modifier.width(8.dp))
+                }
+                Text(if (neoForgeProfileId == null) "УСТАНОВИТЬ NEOFORGE" else "ПЕРЕУСТАНОВИТЬ NEOFORGE")
+            }
+            if (neoForgeProfileId != null) {
+                Text("NeoForge профиль: $neoForgeProfileId", color = Green, fontSize = 10.sp)
+                OutlinedButton(
+                    onClick = { inspectExternalLoader(ExternalModLoader.NEOFORGE, neoForgeProfileId) },
+                    enabled = busyAction.isEmpty(),
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Green)
+                ) {
+                    if (busyAction == "neoforge-check") {
+                        CircularProgressIndicator(modifier = Modifier.size(16.dp), color = Green, strokeWidth = 2.dp)
+                        Spacer(Modifier.width(8.dp))
+                    }
+                    Text("ПРОВЕРИТЬ NEOFORGE-ПРОФИЛЬ")
+                }
+            }
         } else {
             Text(
-                "Автоматическая установка загрузчика $loader пока не реализована. Загрузка JAR для этого фильтра не означает, что загрузчик установлен.",
+                "Неизвестный загрузчик.",
                 color = Muted,
                 fontSize = 10.sp
             )
