@@ -32,6 +32,29 @@ class MinecraftInstallerLegacyArtifactTest {
     }
 
     @Test
+    fun resolvesOrdinaryLegacyMavenJarWithoutAClassifier() {
+        val artifact = installer.legacyArtifact(
+            JSONObject(
+                """
+                {
+                  "name":"org.lwjgl.lwjgl:lwjgl:2.9.4",
+                  "url":"https://libraries.minecraft.net/"
+                }
+                """.trimIndent()
+            )
+        )
+
+        assertEquals(
+            "org/lwjgl/lwjgl/lwjgl/2.9.4/lwjgl-2.9.4.jar",
+            artifact?.path
+        )
+        assertEquals(
+            "https://libraries.minecraft.net/org/lwjgl/lwjgl/lwjgl/2.9.4/lwjgl-2.9.4.jar",
+            artifact?.url
+        )
+    }
+
+    @Test
     fun preservesLegacyClassifierAndJarExtension() {
         val artifact = installer.legacyArtifact(
             JSONObject(
