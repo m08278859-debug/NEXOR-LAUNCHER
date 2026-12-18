@@ -267,7 +267,7 @@ private fun NexorApp() {
                     }
                     Spacer(Modifier.weight(1f))
                     Surface(color = Green.copy(alpha = .12f), shape = RoundedCornerShape(20.dp)) {
-                        Text("ALPHA 0.7.0", color = Green, modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        Text("ALPHA 0.8.0", color = Green, modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp), fontSize = 10.sp, fontWeight = FontWeight.Bold)
                     }
                 }
                 Spacer(Modifier.height(24.dp))
@@ -989,5 +989,5 @@ private fun SettingsPage(onOpenGraphics: () -> Unit) {
         Spacer(Modifier.width(8.dp))
         Text("ПРОВЕРИТЬ OPENGL ES", fontWeight = FontWeight.Bold)
     }
-    FeatureCard(Icons.Default.Info, "О приложении", "NEXOR LAUNCHER · Alpha 0.7.0")
+    FeatureCard(Icons.Default.Info, "О приложении", "NEXOR LAUNCHER · Alpha 0.8.0")
 }
