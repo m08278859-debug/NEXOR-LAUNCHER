@@ -291,6 +291,7 @@ object ModrinthApi {
             if (existing.isFile && existing.length() == expectedSize && sha512(existing) == expectedSha512.lowercase()) {
                 val installedMod = InstalledMod(existing, enabled = true, sizeBytes = existing.length())
                 installed.add(installedMod)
+                installedByProject[projectId] = installedMod
                 return installedMod
             }
             val destination = uniqueDestination(directory, safeName)
