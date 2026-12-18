@@ -70,48 +70,29 @@ fun GraphicsTestPage() {
             }
         )
     }
-    val glView = remember(context, gameInput) {
-        GraphicsProbeView(
+    val hostView = remember(context, gameInput) {
+        AndroidLwjgl3SurfaceHost(
             context,
             gameInput,
-            onInfo = { message -> info = message },
-            onInput = { event -> inputInfo = event }
+            GraphicsProbeRenderer(
+                onInfo = { message -> info = message },
+                onInput = { event -> inputInfo = event }
+            )
         )
-    }
-    val controlsView = remember(context, gameInput) {
-        AndroidVirtualGamepadView(context, gameInput)
-    }
-    val hostView = remember(context, glView, controlsView) {
-        FrameLayout(context).apply {
-            addView(
-                glView,
-                FrameLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.MATCH_PARENT
-                )
-            )
-            addView(
-                controlsView,
-                FrameLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.MATCH_PARENT
-                )
-            )
-        }
     }
 
     DisposableEffect(glView, lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
-                Lifecycle.Event.ON_RESUME -> glView.onResume()
-                Lifecycle.Event.ON_PAUSE -> glView.onPause()
+                Lifecycle.Event.ON_RESUME -> hostView.onResume()
+                Lifecycle.Event.ON_PAUSE -> hostView.onPause()
                 else -> Unit
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
-            glView.onPause()
+            hostView.onPause()
         }
     }
 
@@ -173,7 +154,7 @@ fun GraphicsTestPage() {
         }
         Spacer(Modifier.height(4.dp))
         Text(
-            "Сенсорные действия и физическая клавиатура поступают в JNI-буфер. Это проверка Android host и ввода; буфер ещё не подключён к LWJGL 2, GLFW или SDL3, поэтому Minecraft пока не запускается.",
+            "Android EGL host создаёт отдельный GL-поток и передаёт EGL-дескрипторы; клавиши переводятся в коды GLFW, а ввод попадает в JNI-очередь. Нативный GLFW ABI, совместимость desktop OpenGL и OpenAL ещё не подключены, поэтому Minecraft пока не запускается.",
             color = GraphicsMuted,
             fontSize = 11.sp
         )
