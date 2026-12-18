@@ -106,7 +106,7 @@ object ModsStore {
         val parent = file.parentFile?.canonicalFile
             ?: throw IllegalArgumentException("Некорректный файл мода")
         require(parent.name == "mods" &&
-            parent.parentFile?.parentFile?.name == "profiles"
+            parent.parentFile?.parentFile?.parentFile?.name == "profiles"
         ) {
             "Можно удалять только файлы из папки профиля mods"
         }
