@@ -38,6 +38,29 @@ class MinecraftInstallerLegacyArtifactTest {
     }
 
     @Test
+    fun routesTheSixteenLegacyAssetIndexToTheSameVirtualDirectory() {
+        val game = temporaryFolder.newFolder("legacy-index-game")
+        val targets = installer.assetAliasTargets(
+            gameDirectory = game,
+            assetIndexId = "legacy",
+            assetIndexMetadata = JSONObject(
+                """{"virtual":true,"objects":{}}"""
+            ),
+            objectKey = "icons/icon_16x16.png"
+        )
+
+        assertEquals(
+            listOf(
+                java.io.File(
+                    game,
+                    "assets/virtual/legacy/icons/icon_16x16.png"
+                ).canonicalFile
+            ),
+            targets
+        )
+    }
+
+    @Test
     fun routesMapToResourcesAssetsToSharedResourcesFolder() {
         val game = temporaryFolder.newFolder("mapped-assets")
         val targets = installer.assetAliasTargets(
