@@ -3,14 +3,19 @@ package com.nexor.launcher
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertFalse
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 
 class MinecraftInstallerLegacyArtifactTest {
+    @get:Rule
+    val temporaryFolder = TemporaryFolder()
     private val installer = MinecraftInstaller()
 
     @Test
     fun routesPre16VirtualAssetsToLegacyFolderInsteadOfIndexNamedFolder() {
-        val game = org.junit.rules.TemporaryFolder().newFolder("legacy-assets")
+        val game = temporaryFolder.newFolder("legacy-assets")
         val targets = installer.assetAliasTargets(
             gameDirectory = game,
             assetIndexId = "pre-1.6",
@@ -34,7 +39,7 @@ class MinecraftInstallerLegacyArtifactTest {
 
     @Test
     fun routesMapToResourcesAssetsToSharedResourcesFolder() {
-        val game = org.junit.rules.TemporaryFolder().newFolder("mapped-assets")
+        val game = temporaryFolder.newFolder("mapped-assets")
         val targets = installer.assetAliasTargets(
             gameDirectory = game,
             assetIndexId = "legacy",
