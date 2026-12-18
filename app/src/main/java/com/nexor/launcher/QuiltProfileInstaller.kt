@@ -202,6 +202,8 @@ object QuiltProfileInstaller {
         )
     }
 
+    internal fun safeRelativePathForTest(value: String): String = safeRelativePath(value)
+
     private fun safeRelativePath(value: String): String {
         require(value.isNotBlank() && !value.startsWith('/') && !value.startsWith('\\')) {
             "Недопустимый путь Maven-артефакта"
