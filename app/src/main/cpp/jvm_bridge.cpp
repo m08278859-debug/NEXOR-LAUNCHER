@@ -26,6 +26,7 @@ namespace {
 std::mutex gMutex;
 JavaVM* gJavaVm = nullptr;
 void* gJvmLibrary = nullptr;
+std::string gJavaHome;
 std::vector<void*> gDependencyLibraries;
 
 std::mutex gInputMutex;
@@ -213,6 +214,10 @@ Java_com_nexor_launcher_JavaRuntimeBridge_probe(
     JNIEnv* embeddedEnv = nullptr;
     bool attachedHere = false;
 
+    if (gJavaVm != nullptr && gJavaHome != javaHome) {
+        return makeResult(env, "ERROR: another Java runtime is already active; restart NEXOR Launcher to switch Java versions");
+    }
+
     if (gJavaVm == nullptr) {
         preloadRuntimeDependencies(dependencyDirectory);
 
@@ -264,6 +269,7 @@ Java_com_nexor_launcher_JavaRuntimeBridge_probe(
                                       std::to_string(result) + ")");
         }
         gJavaVm = createdVm;
+        gJavaHome = javaHome;
         embeddedEnv = static_cast<JNIEnv*>(rawVmEnvironment);
         attachedHere = true;
     } else {
