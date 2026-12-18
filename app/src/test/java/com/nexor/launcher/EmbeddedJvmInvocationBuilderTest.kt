@@ -17,13 +17,14 @@ class EmbeddedJvmInvocationBuilderTest {
         jvmArguments: List<String>,
         gameArguments: List<String> = listOf("--username", "Nexor")
     ): MinecraftLaunchConfiguration {
-        val game = temporaryFolder.newFolder("game-${configurationIndex++}")
+        val fixtureId = configurationIndex++
+        val game = temporaryFolder.newFolder("game-$fixtureId")
         val client = File(game, "client.jar").apply { writeText("test") }
         val library = File(game, "library.jar").apply { writeText("test") }
         return MinecraftLaunchConfiguration(
-            javaHome = temporaryFolder.newFolder("java"),
+            javaHome = temporaryFolder.newFolder("java-$fixtureId"),
             workingDirectory = game,
-            nativeLibraryDirectory = temporaryFolder.newFolder("native"),
+            nativeLibraryDirectory = temporaryFolder.newFolder("native-$fixtureId"),
             mainClass = "net.minecraft.client.main.Main",
             classpath = listOf(client, library),
             jvmArguments = jvmArguments,
