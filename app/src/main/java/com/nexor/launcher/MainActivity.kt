@@ -49,18 +49,22 @@ private fun NexorApp() {
     var catalogLoading by remember { mutableStateOf(true) }
     var installing by remember { mutableStateOf(false) }
     var installStatus by remember { mutableStateOf("Подключаемся к каталогу Mojang…") }
-    var runtimeStatus by remember { mutableStateOf("Java 21 ещё не установлена") }
+    var runtimeMajor by remember { mutableIntStateOf(17) }
+    var runtimeStatus by remember { mutableStateOf("Java 17 ещё не установлена") }
     var runtimeInstalling by remember { mutableStateOf(false) }
 
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
-    LaunchedEffect(Unit) {
-        runtimeStatus = if (JavaRuntimeManager.isInstalled(context.filesDir)) {
-            "Установлена: Java 21. Нажми кнопку для проверки JVM."
+    LaunchedEffect(runtimeMajor) {
+        runtimeStatus = if (JavaRuntimeManager.isInstalled(context.filesDir, runtimeMajor)) {
+            "Установлена: Java $runtimeMajor. Нажми кнопку для проверки JVM."
         } else {
-            "Java 21 ещё не установлена"
+            "Java $runtimeMajor ещё не установлена"
         }
+    }
+
+    LaunchedEffect(Unit) {
         catalogLoading = true
         try {
             val loaded = MojangVersionCatalog.load()
@@ -96,26 +100,31 @@ private fun NexorApp() {
         }
     }
 
-    fun installOrCheckJava21() {
+    fun installOrCheckJava(majorVersion: Int) {
         if (runtimeInstalling) return
         scope.launch {
             runtimeInstalling = true
             try {
-                val runtimeHome = if (JavaRuntimeManager.isInstalled(context.filesDir)) {
-                    JavaRuntimeManager.runtimeHome(context.filesDir)
+                val runtimeHome = if (JavaRuntimeManager.isInstalled(context.filesDir, majorVersion)) {
+                    JavaRuntimeManager.runtimeHome(context.filesDir, majorVersion)
                 } else {
-                    JavaRuntimeManager.install(context.filesDir) { message ->
+                    JavaRuntimeManager.install(context.filesDir, majorVersion) { message ->
                         withContext(Dispatchers.Main.immediate) { runtimeStatus = message }
                     }
                 }
-                runtimeStatus = "Запускаем встроенную JVM…"
+                runtimeStatus = "Запускаем встроенную JVM $majorVersion…"
                 val tempDirectory = File(context.cacheDir, "java-runtime-tmp").apply {
                     check(mkdirs() || isDirectory) { "Не удалось создать временный каталог Java" }
                 }
+                val dependencyDirectory = JavaRuntimeManager.dependencyDirectory(context.filesDir, majorVersion)
                 val result = withContext(Dispatchers.IO) {
-                    JavaRuntimeBridge.probe(runtimeHome.absolutePath, tempDirectory.absolutePath)
+                    JavaRuntimeBridge.probe(
+                        runtimeHome.absolutePath,
+                        tempDirectory.absolutePath,
+                        dependencyDirectory.absolutePath
+                    )
                 }
-                check(result.startsWith("OK:")) { result }
+                check(result.startsWith("OK: OpenJDK $majorVersion")) { result }
                 runtimeStatus = result
             } catch (error: Exception) {
                 runtimeStatus = "Ошибка Java: ${error.message ?: error.javaClass.simpleName}"
@@ -182,12 +191,21 @@ private fun NexorApp() {
                     }
                     Spacer(Modifier.weight(1f))
                     Surface(color = Green.copy(alpha = .12f), shape = RoundedCornerShape(20.dp)) {
-                        Text("ALPHA 0.2", color = Green, modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        Text("ALPHA 0.4", color = Green, modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp), fontSize = 10.sp, fontWeight = FontWeight.Bold)
                     }
                 }
                 Spacer(Modifier.height(24.dp))
                 when (page) {
-                    Page.HOME -> HomePage(selectedVersion, installStatus, runtimeStatus, runtimeInstalling, { installOrCheckJava21() }) { page = Page.VERSIONS }
+                    Page.HOME -> HomePage(
+                        version = selectedVersion,
+                        status = installStatus,
+                        runtimeStatus = runtimeStatus,
+                        runtimeInstalling = runtimeInstalling,
+                        runtimeMajor = runtimeMajor,
+                        onRuntimeMajorChange = { runtimeMajor = it },
+                        onInstallRuntime = { installOrCheckJava(runtimeMajor) },
+                        onVersions = { page = Page.VERSIONS }
+                    )
                     Page.VERSIONS -> VersionsPage(
                         versions = versions,
                         selected = selectedVersion,
@@ -221,7 +239,16 @@ private fun NexorApp() {
 }
 
 @Composable
-private fun HomePage(version: String, status: String, runtimeStatus: String, runtimeInstalling: Boolean, onInstallRuntime: () -> Unit, onVersions: () -> Unit) {
+private fun HomePage(
+    version: String,
+    status: String,
+    runtimeStatus: String,
+    runtimeInstalling: Boolean,
+    runtimeMajor: Int,
+    onRuntimeMajorChange: (Int) -> Unit,
+    onInstallRuntime: () -> Unit,
+    onVersions: () -> Unit
+) {
     Text("ТВОЯ ИГРА. ТВОИ ПРАВИЛА.", color = Muted, fontSize = 11.sp, letterSpacing = 1.4.sp)
     Spacer(Modifier.height(14.dp))
     Surface(color = Panel, shape = RoundedCornerShape(22.dp), modifier = Modifier.fillMaxWidth()) {
@@ -250,7 +277,28 @@ private fun HomePage(version: String, status: String, runtimeStatus: String, run
             Text(status, color = Muted, fontSize = 11.sp)
             Spacer(Modifier.height(14.dp))
             Text("ANDROID JAVA RUNTIME", color = Muted, fontSize = 10.sp, letterSpacing = 1.sp)
-            Text("Java 21 ARM64 · для версий Minecraft 1.20.5+", color = Color.White, fontSize = 12.sp)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(17, 21).forEach { major ->
+                    OutlinedButton(
+                        onClick = { onRuntimeMajorChange(major) },
+                        enabled = !runtimeInstalling,
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            containerColor = if (runtimeMajor == major) Green.copy(alpha = .16f) else Color.Transparent,
+                            contentColor = if (runtimeMajor == major) Green else Muted
+                        ),
+                        border = androidx.compose.foundation.BorderStroke(
+                            1.dp,
+                            if (runtimeMajor == major) Green else Muted.copy(alpha = .35f)
+                        )
+                    ) { Text("Java $major") }
+                }
+            }
+            Text(
+                if (runtimeMajor == 17) "ARM64 · Minecraft 1.18–1.20.4"
+                else "ARM64 · Minecraft 1.20.5+",
+                color = Color.White,
+                fontSize = 12.sp
+            )
             Spacer(Modifier.height(6.dp))
             Text(runtimeStatus, color = if (runtimeStatus.startsWith("OK:")) Green else Muted, fontSize = 11.sp)
             Spacer(Modifier.height(8.dp))
@@ -268,7 +316,7 @@ private fun HomePage(version: String, status: String, runtimeStatus: String, run
                 } else {
                     Icon(Icons.Default.Memory, contentDescription = null)
                     Spacer(Modifier.width(8.dp))
-                    Text(if (runtimeStatus.startsWith("OK:")) "ПРОВЕРИТЬ JAVA 21" else "УСТАНОВИТЬ / ПРОВЕРИТЬ JAVA 21")
+                    Text(if (runtimeStatus.startsWith("OK:")) "ПРОВЕРИТЬ JAVA $runtimeMajor" else "УСТАНОВИТЬ / ПРОВЕРИТЬ JAVA $runtimeMajor")
                 }
             }
             Text("Проверка запуска JVM не означает, что графический движок Minecraft уже готов.", color = Muted, fontSize = 10.sp)
@@ -277,7 +325,7 @@ private fun HomePage(version: String, status: String, runtimeStatus: String, run
     Spacer(Modifier.height(18.dp))
     Text("СЛЕДУЮЩИЕ СИСТЕМЫ", color = Muted, fontSize = 11.sp, letterSpacing = 1.2.sp)
     Spacer(Modifier.height(10.dp))
-    FeatureCard(Icons.Default.PlayArrow, "Android Java Runtime", "Установка и проверка OpenJDK 21 ARM64 добавлены. Java 17 для Minecraft 1.20.1 будет отдельным runtime.")
+    FeatureCard(Icons.Default.PlayArrow, "Android Java Runtime", "Добавлены отдельные ARM64 runtime Java 17 и 21 с проверкой SHA-256 и запуском HotSpot через JNI.")
     FeatureCard(Icons.Default.Extension, "Forge / Fabric / NeoForge", "Модифицированные профили подключим после базового запуска.")
     FeatureCard(Icons.Default.Security, "Проверка файлов", "Загружаемые файлы проверяются по SHA-1 из метаданных Mojang.")
 }
@@ -429,5 +477,5 @@ private fun SettingsPage(onOpenGraphics: () -> Unit) {
         Spacer(Modifier.width(8.dp))
         Text("ПРОВЕРИТЬ OPENGL ES", fontWeight = FontWeight.Bold)
     }
-    FeatureCard(Icons.Default.Info, "О приложении", "NEXOR LAUNCHER · Alpha 0.3")
+    FeatureCard(Icons.Default.Info, "О приложении", "NEXOR LAUNCHER · Alpha 0.4")
 }
