@@ -4,9 +4,15 @@ An independent Android launcher project for Minecraft Java Edition.
 
 ## Current status: Alpha 0.9.0 — Fabric profiles and embedded JVM invocation
 
-The app loads the official Mojang Java Edition version manifest and downloads
-the selected version metadata, client JAR, compatible ordinary libraries,
-asset index, indexed asset objects, and the client logging configuration.
+The app loads the official Mojang Java Edition version manifest without
+hard-coding a fixed version range. The Versions screen can search and filter
+the manifest by modern releases and snapshots, Beta, Alpha, Infdev, Indev,
+Classic and Pre-Classic, and sort the available entries from oldest to newest
+or newest to oldest. Mojang labels several historical eras with the shared
+`old_alpha` manifest type, so NEXOR also identifies those eras by their version
+ID prefixes for clearer browsing. Selecting an entry downloads its metadata,
+client JAR, compatible ordinary libraries, asset index, indexed asset objects,
+and the client logging configuration.
 Inherited version metadata is resolved recursively (with cycle/depth checks):
 libraries are merged by Maven coordinate, game/JVM argument arrays are
 combined, and child metadata overrides inherited fields. The original Mojang
