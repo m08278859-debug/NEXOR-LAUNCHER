@@ -1,4 +1,5 @@
 #include <jni.h>
+#include <AL/al.h>
 #include <AL/alc.h>
 
 #include <sstream>
@@ -45,13 +46,20 @@ Java_com_nexor_launcher_JavaRuntimeBridge_probeOpenAlOutput(
     }
 
     const ALCchar* deviceName = alcGetString(device, ALC_DEVICE_SPECIFIER);
-    const ALCchar* version = alcGetString(device, ALC_VERSION);
-    const ALCchar* vendor = alcGetString(device, ALC_VENDOR);
+    ALCint majorVersion = 0;
+    ALCint minorVersion = 0;
+    alcGetIntegerv(device, ALC_MAJOR_VERSION, 1, &majorVersion);
+    alcGetIntegerv(device, ALC_MINOR_VERSION, 1, &minorVersion);
+    const ALchar* version = alGetString(AL_VERSION);
+    const ALchar* vendor = alGetString(AL_VENDOR);
+    const ALchar* renderer = alGetString(AL_RENDERER);
     std::ostringstream message;
     message << "OK: OpenAL context created; device="
             << (deviceName == nullptr ? "unknown" : deviceName)
-            << "; version=" << (version == nullptr ? "unknown" : version)
-            << "; vendor=" << (vendor == nullptr ? "unknown" : vendor);
+            << "; ALC=" << majorVersion << "." << minorVersion
+            << "; AL=" << (version == nullptr ? "unknown" : version)
+            << "; vendor=" << (vendor == nullptr ? "unknown" : vendor)
+            << "; renderer=" << (renderer == nullptr ? "unknown" : renderer);
 
     alcMakeContextCurrent(nullptr);
     alcDestroyContext(context);
