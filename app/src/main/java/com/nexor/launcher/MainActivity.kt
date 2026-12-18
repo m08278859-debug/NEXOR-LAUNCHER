@@ -415,7 +415,14 @@ private fun NexorApp() {
                             }
                         }
                     )
-                    Page.MODS -> ModsPage(version = selectedVersion, gameDirectory = File(context.filesDir, "minecraft"), playerName = playerName)
+                    Page.MODS -> ModsPage(
+                        version = selectedVersion,
+                        gameDirectory = File(context.filesDir, "minecraft"),
+                        playerName = playerName,
+                        accountSession = accountSession?.takeIf {
+                            it.expiresAtEpochSeconds > System.currentTimeMillis() / 1000L
+                        }
+                    )
                     Page.SETTINGS -> SettingsPage(
                         playerName = playerName,
                         accountSession = accountSession,
@@ -729,7 +736,12 @@ private fun VersionsPage(
 }
 
 @Composable
-private fun ModsPage(version: String, gameDirectory: File, playerName: String) {
+private fun ModsPage(
+    version: String,
+    gameDirectory: File,
+    playerName: String,
+    accountSession: MinecraftAccountSession?
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val loaders = listOf(
@@ -1190,6 +1202,11 @@ private fun SettingsPage(
 ) {
     var draftPlayerName by remember(playerName) { mutableStateOf(playerName) }
     var draftClientId by remember(microsoftClientId) { mutableStateOf(microsoftClientId) }
+    Column(
+        Modifier.fillMaxWidth()
+            .weight(1f)
+            .verticalScroll(rememberScrollState())
+    ) {
     Text("НАСТРОЙКИ", fontSize = 22.sp, fontWeight = FontWeight.Bold)
     Spacer(Modifier.height(14.dp))
     Text("АККАУНТ MINECRAFT", color = Muted, fontSize = 10.sp, letterSpacing = 1.sp)
@@ -1306,5 +1323,6 @@ private fun SettingsPage(
         Spacer(Modifier.width(8.dp))
         Text("ПРОВЕРИТЬ OPENGL ES", fontWeight = FontWeight.Bold)
     }
-    FeatureCard(Icons.Default.Info, "О приложении", "NEXOR LAUNCHER · Offline Alpha")
+    FeatureCard(Icons.Default.Info, "О приложении", "NEXOR LAUNCHER · Alpha 0.9.1")
+    }
 }
