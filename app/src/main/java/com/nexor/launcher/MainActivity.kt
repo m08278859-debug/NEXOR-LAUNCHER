@@ -16,9 +16,14 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
 
 private val Night = Color(0xFF0B1110)
 private val Panel = Color(0xFF151F1C)
@@ -40,25 +45,86 @@ private enum class Page(val label: String) {
 private fun NexorApp() {
     var page by remember { mutableStateOf(Page.HOME) }
     var selectedVersion by remember { mutableStateOf("1.20.1") }
-    val versions = listOf("1.21.4", "1.21.1", "1.20.6", "1.20.4", "1.20.1", "1.19.4", "1.18.2", "1.16.5", "1.12.2", "1.8.9")
-    MaterialTheme(colorScheme = darkColorScheme(primary = Green, background = Night, surface = Panel, onBackground = Color.White, onSurface = Color.White)) {
+    var versions by remember { mutableStateOf(emptyList<MinecraftVersion>()) }
+    var catalogLoading by remember { mutableStateOf(true) }
+    var installing by remember { mutableStateOf(false) }
+    var installStatus by remember { mutableStateOf("Подключаемся к каталогу Mojang…") }
+
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+
+    LaunchedEffect(Unit) {
+        catalogLoading = true
+        try {
+            val loaded = MojangVersionCatalog.load()
+            versions = loaded
+            if (loaded.none { it.id == selectedVersion }) {
+                selectedVersion = loaded.firstOrNull { it.type == "release" }?.id
+                    ?: loaded.firstOrNull()?.id.orEmpty()
+            }
+            installStatus = "В каталоге Mojang найдено версий: ${loaded.size}"
+        } catch (error: Exception) {
+            installStatus = "Каталог не загрузился: ${error.message ?: "ошибка сети"}"
+        } finally {
+            catalogLoading = false
+        }
+    }
+
+    fun installSelectedVersion() {
+        val selected = versions.firstOrNull { it.id == selectedVersion }
+        if (selected == null || installing) return
+        scope.launch {
+            installing = true
+            try {
+                val gameDirectory = File(context.filesDir, "minecraft")
+                val result = MinecraftInstaller().install(selected, gameDirectory) { message ->
+                    withContext(Dispatchers.Main.immediate) { installStatus = message }
+                }
+                installStatus = "Файлы ${result.versionId} готовы: клиент, ${result.downloadedLibraries} библиотек, ${result.downloadedAssets} ресурсов. Запуск игры ещё не подключён."
+            } catch (error: Exception) {
+                installStatus = "Ошибка установки: ${error.message ?: error.javaClass.simpleName}"
+            } finally {
+                installing = false
+            }
+        }
+    }
+
+    MaterialTheme(
+        colorScheme = darkColorScheme(
+            primary = Green,
+            background = Night,
+            surface = Panel,
+            onBackground = Color.White,
+            onSurface = Color.White
+        )
+    ) {
         Scaffold(
             containerColor = Night,
             bottomBar = {
                 NavigationBar(containerColor = Panel) {
                     Page.entries.forEach { item ->
                         NavigationBarItem(
-                            selected = page == item, onClick = { page = item },
+                            selected = page == item,
+                            onClick = { page = item },
                             icon = {
-                                Icon(when (item) {
-                                    Page.HOME -> Icons.Default.Home
-                                    Page.VERSIONS -> Icons.Default.ViewList
-                                    Page.MODS -> Icons.Default.Extension
-                                    Page.SETTINGS -> Icons.Default.Settings
-                                }, contentDescription = item.label)
+                                Icon(
+                                    when (item) {
+                                        Page.HOME -> Icons.Default.Home
+                                        Page.VERSIONS -> Icons.Default.ViewList
+                                        Page.MODS -> Icons.Default.Extension
+                                        Page.SETTINGS -> Icons.Default.Settings
+                                    },
+                                    contentDescription = item.label
+                                )
                             },
                             label = { Text(item.label, fontSize = 10.sp) },
-                            colors = NavigationBarItemDefaults.colors(selectedIconColor = Green, selectedTextColor = Green, indicatorColor = Green.copy(alpha = .13f), unselectedIconColor = Muted, unselectedTextColor = Muted)
+                            colors = NavigationBarItemDefaults.colors(
+                                selectedIconColor = Green,
+                                selectedTextColor = Green,
+                                indicatorColor = Green.copy(alpha = .13f),
+                                unselectedIconColor = Muted,
+                                unselectedTextColor = Muted
+                            )
                         )
                     }
                 }
@@ -67,7 +133,10 @@ private fun NexorApp() {
             Column(Modifier.fillMaxSize().padding(padding).padding(horizontal = 20.dp)) {
                 Spacer(Modifier.height(18.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(42.dp).background(Green.copy(alpha = .14f), RoundedCornerShape(13.dp)), contentAlignment = Alignment.Center) {
+                    Box(
+                        Modifier.size(42.dp).background(Green.copy(alpha = .14f), RoundedCornerShape(13.dp)),
+                        contentAlignment = Alignment.Center
+                    ) {
                         Text("N", color = Green, fontWeight = FontWeight.Black, fontSize = 25.sp)
                     }
                     Spacer(Modifier.width(11.dp))
@@ -77,15 +146,34 @@ private fun NexorApp() {
                     }
                     Spacer(Modifier.weight(1f))
                     Surface(color = Green.copy(alpha = .12f), shape = RoundedCornerShape(20.dp)) {
-                        Text("ALPHA 0.1", color = Green, modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        Text("ALPHA 0.2", color = Green, modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp), fontSize = 10.sp, fontWeight = FontWeight.Bold)
                     }
                 }
                 Spacer(Modifier.height(24.dp))
                 when (page) {
-                    Page.HOME -> HomePage(selectedVersion, { page = Page.VERSIONS }) {
-                        // The real game engine is intentionally not represented as ready yet.
-                    }
-                    Page.VERSIONS -> VersionsPage(versions, selectedVersion) { selectedVersion = it }
+                    Page.HOME -> HomePage(selectedVersion, installStatus) { page = Page.VERSIONS }
+                    Page.VERSIONS -> VersionsPage(
+                        versions = versions,
+                        selected = selectedVersion,
+                        catalogLoading = catalogLoading,
+                        installing = installing,
+                        status = installStatus,
+                        onSelect = { selectedVersion = it },
+                        onInstall = { installSelectedVersion() },
+                        onRefresh = {
+                            scope.launch {
+                                catalogLoading = true
+                                try {
+                                    versions = MojangVersionCatalog.load()
+                                    installStatus = "Каталог обновлён: ${versions.size} версий"
+                                } catch (error: Exception) {
+                                    installStatus = "Ошибка каталога: ${error.message ?: "сеть недоступна"}"
+                                } finally {
+                                    catalogLoading = false
+                                }
+                            }
+                        }
+                    )
                     Page.MODS -> ModsPage()
                     Page.SETTINGS -> SettingsPage()
                 }
@@ -96,7 +184,7 @@ private fun NexorApp() {
 }
 
 @Composable
-private fun HomePage(version: String, onVersions: () -> Unit, onLaunch: () -> Unit) {
+private fun HomePage(version: String, status: String, onVersions: () -> Unit) {
     Text("ТВОЯ ИГРА. ТВОИ ПРАВИЛА.", color = Muted, fontSize = 11.sp, letterSpacing = 1.4.sp)
     Spacer(Modifier.height(14.dp))
     Surface(color = Panel, shape = RoundedCornerShape(22.dp), modifier = Modifier.fillMaxWidth()) {
@@ -108,22 +196,29 @@ private fun HomePage(version: String, onVersions: () -> Unit, onLaunch: () -> Un
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(version, fontSize = 30.sp, fontWeight = FontWeight.ExtraBold, color = Green)
                 Spacer(Modifier.weight(1f))
-                TextButton(onClick = onVersions) { Text("Изменить") }
+                TextButton(onClick = onVersions) { Text("Выбрать") }
             }
             Spacer(Modifier.height(10.dp))
-            Button(onClick = onLaunch, modifier = Modifier.fillMaxWidth().height(52.dp), colors = ButtonDefaults.buttonColors(containerColor = Green, contentColor = Night), shape = RoundedCornerShape(14.dp)) {
-                Icon(Icons.Default.PlayArrow, contentDescription = null)
+            Button(
+                onClick = onVersions,
+                modifier = Modifier.fillMaxWidth().height(52.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = Green, contentColor = Night),
+                shape = RoundedCornerShape(14.dp)
+            ) {
+                Icon(Icons.Default.Download, contentDescription = null)
                 Spacer(Modifier.width(8.dp))
-                Text("ДВИЖОК В РАЗРАБОТКЕ", fontWeight = FontWeight.Bold)
+                Text("ВЕРСИИ И УСТАНОВКА", fontWeight = FontWeight.Bold)
             }
+            Spacer(Modifier.height(12.dp))
+            Text(status, color = Muted, fontSize = 11.sp)
         }
     }
     Spacer(Modifier.height(18.dp))
-    Text("РАЗДЕЛЫ ЛАУНЧЕРА", color = Muted, fontSize = 11.sp, letterSpacing = 1.2.sp)
+    Text("СЛЕДУЮЩИЕ СИСТЕМЫ", color = Muted, fontSize = 11.sp, letterSpacing = 1.2.sp)
     Spacer(Modifier.height(10.dp))
-    FeatureCard(Icons.Default.Extension, "Моды и дополнения", "Управление модами и загрузчиками — следующий этап.")
-    FeatureCard(Icons.Default.Inventory2, "Игровые сборки", "Профили с версиями, настройками и модами.")
-    FeatureCard(Icons.Default.Security, "Проверка файлов", "Проверка источника и целостности загружаемых файлов.")
+    FeatureCard(Icons.Default.PlayArrow, "Android Java Runtime", "Среда Java для запуска Minecraft на Android ещё разрабатывается.")
+    FeatureCard(Icons.Default.Extension, "Forge / Fabric / NeoForge", "Модифицированные профили подключим после базового запуска.")
+    FeatureCard(Icons.Default.Security, "Проверка файлов", "Загружаемые файлы проверяются по SHA-1 из метаданных Mojang.")
 }
 
 @Composable
@@ -141,18 +236,100 @@ private fun FeatureCard(icon: androidx.compose.ui.graphics.vector.ImageVector, t
 }
 
 @Composable
-private fun VersionsPage(versions: List<String>, selected: String, onSelect: (String) -> Unit) {
-    Text("ВЕРСИИ ИГРЫ", fontSize = 22.sp, fontWeight = FontWeight.Bold)
-    Text("Выбери версию для своего игрового профиля.", color = Muted, fontSize = 12.sp)
-    Spacer(Modifier.height(15.dp))
-    LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        items(versions) { version ->
-            Surface(color = if (version == selected) Green.copy(alpha = .12f) else Panel, shape = RoundedCornerShape(13.dp), modifier = Modifier.fillMaxWidth().clickable { onSelect(version) }) {
-                Row(Modifier.padding(15.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.SportsEsports, contentDescription = null, tint = if (version == selected) Green else Muted)
-                    Spacer(Modifier.width(12.dp))
-                    Text("Minecraft Java $version", modifier = Modifier.weight(1f), fontWeight = FontWeight.Medium)
-                    if (version == selected) Icon(Icons.Default.CheckCircle, contentDescription = "Выбрано", tint = Green)
+private fun VersionsPage(
+    versions: List<MinecraftVersion>,
+    selected: String,
+    catalogLoading: Boolean,
+    installing: Boolean,
+    status: String,
+    onSelect: (String) -> Unit,
+    onInstall: () -> Unit,
+    onRefresh: () -> Unit
+) {
+    var search by remember { mutableStateOf("") }
+    val filtered = remember(versions, search) {
+        versions.filter { it.id.contains(search, ignoreCase = true) || it.type.contains(search, ignoreCase = true) }
+    }
+    Column(Modifier.fillMaxSize()) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("ВЕРСИИ MINECRAFT", fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                Text("${versions.size} записей из официального каталога", color = Muted, fontSize = 11.sp)
+            }
+            IconButton(onClick = onRefresh, enabled = !catalogLoading && !installing) {
+                Icon(Icons.Default.Refresh, contentDescription = "Обновить каталог", tint = Green)
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        OutlinedTextField(
+            value = search,
+            onValueChange = { search = it },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
+            placeholder = { Text("Найти версию…") },
+            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedBorderColor = Green,
+                unfocusedBorderColor = Muted.copy(alpha = .4f),
+                focusedTextColor = Color.White,
+                unfocusedTextColor = Color.White,
+                cursorColor = Green
+            )
+        )
+        Spacer(Modifier.height(10.dp))
+        Surface(color = Panel, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(12.dp)) {
+                Text(status, color = Muted, fontSize = 11.sp)
+                Spacer(Modifier.height(8.dp))
+                Button(
+                    onClick = onInstall,
+                    enabled = !catalogLoading && !installing && versions.any { it.id == selected },
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColors(containerColor = Green, contentColor = Night),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    if (installing) {
+                        CircularProgressIndicator(modifier = Modifier.size(18.dp), color = Night, strokeWidth = 2.dp)
+                        Spacer(Modifier.width(8.dp))
+                        Text("ЗАГРУЗКА…")
+                    } else {
+                        Icon(Icons.Default.Download, contentDescription = null)
+                        Spacer(Modifier.width(8.dp))
+                        Text("ЗАГРУЗИТЬ $selected")
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        if (catalogLoading && versions.isEmpty()) {
+            Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator(color = Green)
+            }
+        } else {
+            LazyColumn(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                items(filtered, key = { it.id }) { version ->
+                    Surface(
+                        color = if (version.id == selected) Green.copy(alpha = .12f) else Panel,
+                        shape = RoundedCornerShape(13.dp),
+                        modifier = Modifier.fillMaxWidth().clickable { onSelect(version.id) }
+                    ) {
+                        Row(Modifier.padding(13.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                if (version.type == "release") Icons.Default.CheckCircle else Icons.Default.Science,
+                                contentDescription = null,
+                                tint = if (version.id == selected) Green else Muted
+                            )
+                            Spacer(Modifier.width(11.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(version.id, fontWeight = FontWeight.SemiBold)
+                                Text(version.type, color = Muted, fontSize = 10.sp)
+                            }
+                            if (version.id == selected) Icon(Icons.Default.Done, contentDescription = "Выбрано", tint = Green)
+                        }
+                    }
                 }
             }
         }
@@ -162,14 +339,14 @@ private fun VersionsPage(versions: List<String>, selected: String, onSelect: (St
 @Composable
 private fun ModsPage() {
     Text("БИБЛИОТЕКА МОДОВ", fontSize = 22.sp, fontWeight = FontWeight.Bold)
-    Text("Поддержка пользовательских модов будет добавлена отдельным модулем.", color = Muted, fontSize = 12.sp)
+    Text("Управление модами добавим после проверки базового игрового запуска.", color = Muted, fontSize = 12.sp)
     Spacer(Modifier.height(18.dp))
     Surface(color = Panel, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Icon(Icons.Default.Extension, contentDescription = null, tint = Green, modifier = Modifier.size(42.dp))
             Spacer(Modifier.height(10.dp))
-            Text("Пока нет установленных модов", fontWeight = FontWeight.Bold)
-            Text("Позже здесь будут Forge, Fabric, NeoForge и моды Nexter Studio.", color = Muted, fontSize = 12.sp)
+            Text("Моды пока не установлены", fontWeight = FontWeight.Bold)
+            Text("Здесь появятся Forge, Fabric, NeoForge и моды Nexter Studio.", color = Muted, fontSize = 12.sp)
         }
     }
 }
@@ -178,8 +355,8 @@ private fun ModsPage() {
 private fun SettingsPage() {
     Text("НАСТРОЙКИ", fontSize = 22.sp, fontWeight = FontWeight.Bold)
     Spacer(Modifier.height(14.dp))
-    FeatureCard(Icons.Default.Memory, "Память", "Настройка лимита памяти для игры — после интеграции движка.")
-    FeatureCard(Icons.Default.Tune, "Графика", "Профили качества и совместимости.")
-    FeatureCard(Icons.Default.Folder, "Игровые файлы", "Расположение игровых данных и профилей.")
-    FeatureCard(Icons.Default.Info, "О приложении", "NEXOR LAUNCHER · Alpha 0.1")
+    FeatureCard(Icons.Default.Memory, "Память", "Настройка лимита памяти после интеграции JVM.")
+    FeatureCard(Icons.Default.Tune, "Графика", "Графический адаптер Android и профили совместимости.")
+    FeatureCard(Icons.Default.Folder, "Игровые файлы", "Файлы хранятся во внутреннем каталоге приложения.")
+    FeatureCard(Icons.Default.Info, "О приложении", "NEXOR LAUNCHER · Alpha 0.2")
 }
