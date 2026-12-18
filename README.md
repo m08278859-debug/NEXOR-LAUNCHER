@@ -2,7 +2,7 @@
 
 An independent Android launcher project for Minecraft Java Edition.
 
-## Current status: Alpha 0.7.0 — Fabric profiles and mod manager
+## Current status: Alpha 0.8.0 — Fabric profiles and launch configuration
 
 The app loads the official Mojang Java Edition version manifest and downloads
 the selected version metadata, client JAR, compatible ordinary libraries,
@@ -59,7 +59,16 @@ requests Java 21 (including Minecraft 1.20.5+). Do not assume a version is
 runnable until its exact metadata and launch path have been validated.
 
 
-## Mod manager (Alpha 0.7.0)
+
+A separate launch-configuration builder now converts a complete metadata plan
+into a validated JVM invocation: it pins the selected profile working directory,
+normalizes the classpath, supplies Java temporary/native-library paths, and
+rejects unresolved arguments or missing Android native libraries. Unit tests
+cover Fabric profile paths, JVM arguments, missing GLFW, and unresolved account
+placeholders. This is still a preflight/configuration layer, **not a game
+execution engine**: no HotSpot VM is started from the app yet.
+
+## Mod manager (Alpha 0.8.0)
 
 The Mods screen can search the public Modrinth API for projects filtered by
 the selected Minecraft version and loader (Fabric, Forge, NeoForge or Quilt).
@@ -78,7 +87,7 @@ silently. The list supports enabling/disabling (renaming to `.jar.disabled`)
 and removing installed files. No broad storage permission is requested;
 imported files are copied into the app's private storage.
 
-**Fabric profile installation (Alpha 0.7.0):** the Mods screen can now query
+**Fabric profile installation (Alpha 0.8.0):** the Mods screen can now query
 Fabric Meta for a compatible stable loader, download the official client
 profile, merge it with the installed Mojang metadata, download the profile's
 Maven libraries, and create an isolated version entry under
