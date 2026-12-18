@@ -42,12 +42,16 @@ The graphics test page uses the reusable Android EGL / OpenGL ES surface host
 and draws a test triangle. It reports the GPU, GL/GLSL version and maximum
 texture size. The host exposes the current EGL handles to the native layer.
 Touch controls and physical keyboard input are recorded in a bounded JNI queue;
-Android keyboard codes are translated to GLFW key values.
+Android keyboard codes are translated to GLFW key values. Short touch taps are
+translated into a left-click press/release pair, while longer drags produce
+relative mouse motion plus absolute cursor coordinates for menu/captured-cursor
+handling. Scroll-wheel data is also queued.
 
 **This diagnostics path is not a Minecraft renderer.** The Android EGL host
-and GLFW key translation are now present, but the build still does not include
-a compatible LWJGL 3 + GLFW native ABI, desktop-OpenGL feature compatibility,
-a GLFW event pump, or Android OpenAL integration. The JNI input queue is not
+and GLFW key translation, tap/swipe distinction and pointer coordinate
+queue are now present, but the build still does not include a compatible
+LWJGL 3 + Android GLFW native ABI, desktop-OpenGL feature compatibility, a
+GLFW event pump, or Android OpenAL integration. The JNI input queue is not
 yet consumed by Minecraft. The backend readiness gate therefore remains
 closed. Minecraft has not yet been demonstrated running in this app.
 
