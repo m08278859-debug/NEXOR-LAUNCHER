@@ -171,19 +171,15 @@ class MinecraftInstaller {
                                     val address = "https://resources.download.minecraft.net/$prefix/$hash"
                                     downloadTo(address, target, hash)
                                     objectKeysByHash[hash].orEmpty().forEach { objectKey ->
-                                        if (virtualAssets) {
-                                            val alias = MinecraftAssetLayout.legacyVirtualAssetFile(
-                                                gameDirectory,
-                                                objectKey
-                                            )
-                                            if (linkOrCopy(target, alias)) virtualCounter.incrementAndGet()
-                                        }
-                                        if (mappedResources) {
-                                            val alias = safeChild(
-                                                File(gameDirectory, "resources"),
-                                                objectKey
-                                            )
-                                            if (linkOrCopy(target, alias)) virtualCounter.incrementAndGet()
+                                        assetAliasTargets(
+                                            gameDirectory = gameDirectory,
+                                            assetIndexId = assetIndexId,
+                                            assetIndexMetadata = assetIndexMetadata,
+                                            objectKey = objectKey
+                                        ).forEach { alias ->
+                                            if (linkOrCopy(target, alias)) {
+                                                virtualCounter.incrementAndGet()
+                                            }
                                         }
                                     }
                                     val done = counter.incrementAndGet()
@@ -215,6 +211,26 @@ class MinecraftInstaller {
 
     private fun isAllowedOnLinuxArm64(rules: JSONArray?): Boolean =
         MojangRuleEvaluator.isAllowed(rules)
+
+    internal fun assetAliasTargets(
+        gameDirectory: File,
+        assetIndexId: String,
+        assetIndexMetadata: JSONObject,
+        objectKey: String
+    ): List<File> {
+        val targets = mutableListOf<File>()
+        val isVirtual = assetIndexMetadata.optBoolean(
+            "virtual",
+            assetIndexId == "pre-1.6"
+        )
+        if (isVirtual) {
+            targets += MinecraftAssetLayout.legacyVirtualAssetFile(gameDirectory, objectKey)
+        }
+        if (assetIndexMetadata.optBoolean("map_to_resources", false)) {
+            targets += safeChild(File(gameDirectory, "resources"), objectKey)
+        }
+        return targets.distinctBy { it.canonicalPath }
+    }
 
     internal fun legacyArtifact(library: JSONObject): LibraryArtifact? {
         val coordinateAndExtension = library.optString("name").split('@', limit = 2)
