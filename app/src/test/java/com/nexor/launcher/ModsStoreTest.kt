@@ -30,7 +30,7 @@ class ModsStoreTest {
         assertTrue(imported.enabled)
         assertTrue(imported.file.isFile)
         assertEquals(
-            File(gameDirectory, "mods/1.20.1/fabric").canonicalFile,
+            File(gameDirectory, "profiles/1.20.1/fabric/mods").canonicalFile,
             imported.file.parentFile.canonicalFile
         )
         assertEquals(1, ModsStore.list(gameDirectory, "1.20.1", "fabric").size)
