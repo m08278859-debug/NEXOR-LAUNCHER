@@ -109,4 +109,26 @@ class AndroidGlfwKeyCodeMapperTest {
             clicks
         )
     }
+    @Test
+    fun printableUnicodeCharactersAreQueuedButControlsAndInvalidScalarsAreIgnored() {
+        val characters = mutableListOf<Int>()
+        val adapter = AndroidGameInputAdapter(
+            keySink = { _, _ -> },
+            touchSink = { _, _, _, _ -> },
+            mouseMoveSink = { _, _, _, _ -> },
+            mouseButtonSink = { _, _, _, _ -> },
+            scrollSink = { _, _ -> },
+            characterSink = { codePoint -> characters += codePoint }
+        )
+
+        adapter.recordCharacter('A'.code)
+        adapter.recordCharacter('я'.code)
+        adapter.recordCharacter(0x1F680)
+        adapter.recordCharacter(0x08)
+        adapter.recordCharacter(0xD800)
+        adapter.recordCharacter(0x110000)
+
+        assertEquals(listOf('A'.code, 'я'.code, 0x1F680), characters)
+    }
+
 }
