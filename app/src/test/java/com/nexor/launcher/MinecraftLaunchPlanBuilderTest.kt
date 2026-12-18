@@ -250,6 +250,7 @@ class MinecraftLaunchPlanBuilderTest {
         assertTrue(plan.isMetadataComplete)
     }
 
+    @Test
     fun supportsAlphaAndBetaLegacyAssetsDirectoryWithoutInventingSessionTokens() {
         val game = temporaryFolder.newFolder("alpha-beta-game")
         val versionId = "a1.0.4"
