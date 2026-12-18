@@ -41,7 +41,10 @@ class MinecraftInstaller {
         onProgress("Получаем описание Minecraft ${version.id}…")
         val versionJsonFile = File(versionDirectory, "${version.id}.json")
         downloadTo(version.url, versionJsonFile, null)
-        val metadata = JSONObject(versionJsonFile.readText(Charsets.UTF_8))
+        val rawMetadata = JSONObject(versionJsonFile.readText(Charsets.UTF_8))
+        val metadata = VersionMetadataResolver.resolve(version, rawMetadata, gameDirectory)
+        val effectiveMetadataFile = File(versionDirectory, "${version.id}.effective.json")
+        effectiveMetadataFile.writeText(metadata.toString(2), Charsets.UTF_8)
         val requiredJavaMajor = metadata.optJSONObject("javaVersion")?.optInt("majorVersion") ?: 8
         require(requiredJavaMajor in 8..99) { "Invalid required Java major version" }
 
