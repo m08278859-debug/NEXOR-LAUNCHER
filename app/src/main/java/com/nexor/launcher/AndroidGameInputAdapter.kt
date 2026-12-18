@@ -17,6 +17,7 @@ internal class AndroidGameInputAdapter(
     private val mouseMoveSink: (deltaX: Float, deltaY: Float, cursorX: Float, cursorY: Float) -> Unit,
     private val mouseButtonSink: (button: Int, action: Int, x: Float, y: Float) -> Unit,
     private val scrollSink: (horizontal: Float, vertical: Float) -> Unit,
+    private val characterSink: (codePoint: Int) -> Unit = {},
     sensitivity: Float = 1f
 ) {
     private val pressedKeys = linkedSetOf<Int>()
@@ -93,6 +94,14 @@ internal class AndroidGameInputAdapter(
                 primaryPointerId = null
                 primaryPointerMoved = false
             }
+        }
+    }
+
+    /** Queue printable Unicode scalar values for chat, signs and text fields. */
+    @Synchronized
+    fun recordCharacter(codePoint: Int) {
+        if (codePoint in 0x20..0x10FFFF && codePoint !in 0xD800..0xDFFF) {
+            characterSink(codePoint)
         }
     }
 
