@@ -104,10 +104,12 @@ private fun NexorApp() {
                 val result = MinecraftInstaller().install(selected, gameDirectory) { message ->
                     withContext(Dispatchers.Main.immediate) { installStatus = message }
                 }
-                if (result.requiredJavaMajor in JavaRuntimeManager.supportedMajors()) {
-                    runtimeMajor = result.requiredJavaMajor
+                val recommendedRuntime = JavaRuntimeManager.runtimeMajorFor(result.requiredJavaMajor)
+                if (recommendedRuntime != null) {
+                    runtimeMajor = recommendedRuntime
+                    runtimeStatus = "Для Minecraft Java ${result.requiredJavaMajor} подходит Android OpenJDK $recommendedRuntime."
                 } else {
-                    runtimeStatus = "Для этой версии нужна Java ${result.requiredJavaMajor}; такой runtime ещё не подключён."
+                    runtimeStatus = "Для этой версии нужна Java ${result.requiredJavaMajor}; Android-runtime пока не подключён."
                 }
                 installStatus = "Файлы ${result.versionId} готовы: клиент, ${result.downloadedLibraries} библиотек, ${result.downloadedAssets} ресурсов, виртуальных ссылок: ${result.virtualizedAssets}, конфиг логирования: ${if (result.downloadedLoggingConfig) "да" else "нет"}. Требуется Java ${result.requiredJavaMajor}. Запуск игры ещё не подключён."
             } catch (error: Exception) {
@@ -164,18 +166,17 @@ private fun NexorApp() {
                     JSONObject(effectiveMetadataFile.readText(Charsets.UTF_8))
                 }
                 val requiredJava = metadata.optJSONObject("javaVersion")?.optInt("majorVersion") ?: 8
-                check(requiredJava in JavaRuntimeManager.supportedMajors()) {
-                    "Для Minecraft нужна Java $requiredJava; этот runtime пока не подключён."
-                }
-                check(JavaRuntimeManager.isInstalled(context.filesDir, requiredJava)) {
-                    "Сначала установи Java $requiredJava на главной странице."
+                val runtimeMajorForGame = JavaRuntimeManager.runtimeMajorFor(requiredJava)
+                    ?: throw IllegalStateException("Для Minecraft нужна Java $requiredJava; подходящий Android-runtime пока не подключён.")
+                check(JavaRuntimeManager.isInstalled(context.filesDir, runtimeMajorForGame)) {
+                    "Сначала установи Android OpenJDK $runtimeMajorForGame на главной странице."
                 }
                 val plan = withContext(Dispatchers.IO) {
                     MinecraftLaunchPlanBuilder.build(
                         versionId = selectedVersion,
                         metadata = metadata,
                         gameDirectory = gameDirectory,
-                        runtimeHome = JavaRuntimeManager.runtimeHome(context.filesDir, requiredJava),
+                        runtimeHome = JavaRuntimeManager.runtimeHome(context.filesDir, runtimeMajorForGame),
                         playerName = playerName
                     )
                 }
@@ -183,7 +184,7 @@ private fun NexorApp() {
                     runCatching {
                         MinecraftLaunchConfigurationBuilder.build(
                             plan = plan,
-                            runtimeHome = JavaRuntimeManager.runtimeHome(context.filesDir, requiredJava),
+                            runtimeHome = JavaRuntimeManager.runtimeHome(context.filesDir, runtimeMajorForGame),
                             gameRoot = gameDirectory,
                             nativeLibraryDirectory = File(gameDirectory, "native/android-arm64")
                         )
@@ -396,7 +397,7 @@ private fun HomePage(
             Spacer(Modifier.height(14.dp))
             Text("ANDROID JAVA RUNTIME", color = Muted, fontSize = 10.sp, letterSpacing = 1.sp)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf(17, 21).forEach { major ->
+                listOf(8, 17, 21, 25).forEach { major ->
                     OutlinedButton(
                         onClick = { onRuntimeMajorChange(major) },
                         enabled = !runtimeInstalling,
@@ -412,8 +413,13 @@ private fun HomePage(
                 }
             }
             Text(
-                if (runtimeMajor == 17) "ARM64 · Minecraft 1.18–1.20.4"
-                else "ARM64 · Minecraft 1.20.5+",
+                when (runtimeMajor) {
+                    8 -> "ARM64 · старые версии до 1.16.5"
+                    17 -> "ARM64 · Minecraft 1.17–1.20.4"
+                    21 -> "ARM64 · Minecraft 1.20.5–1.21.x"
+                    25 -> "ARM64 · Minecraft 26.1+"
+                    else -> "ARM64 · версия Java"
+                },
                 color = Color.White,
                 fontSize = 12.sp
             )
@@ -463,7 +469,7 @@ private fun HomePage(
     Spacer(Modifier.height(18.dp))
     Text("СЛЕДУЮЩИЕ СИСТЕМЫ", color = Muted, fontSize = 11.sp, letterSpacing = 1.2.sp)
     Spacer(Modifier.height(10.dp))
-    FeatureCard(Icons.Default.PlayArrow, "Android Java Runtime", "Добавлены ARM64 runtime Java 17 и 21 с проверкой SHA-256 и проверкой нативной библиотеки HotSpot через JNI.")
+    FeatureCard(Icons.Default.PlayArrow, "Android Java Runtime", "Поддерживаются ARM64 OpenJDK 8, 17, 21 и 25 с проверкой SHA-256 и проверкой нативной библиотеки HotSpot через JNI.")
     FeatureCard(Icons.Default.Extension, "Forge / Fabric / NeoForge", "Модифицированные профили подключим после базового запуска.")
     FeatureCard(Icons.Default.Security, "Проверка файлов", "Загружаемые файлы проверяются по SHA-1 из метаданных Mojang.")
 }
@@ -644,18 +650,17 @@ private fun ModsPage(version: String, gameDirectory: File, playerName: String) {
                     JSONObject(metadataFile.readText(Charsets.UTF_8))
                 }
                 val javaMajor = metadata.optJSONObject("javaVersion")?.optInt("majorVersion") ?: 8
-                check(javaMajor in JavaRuntimeManager.supportedMajors()) {
-                    "Профилю нужна Java $javaMajor; этот runtime пока не подключён."
-                }
-                check(JavaRuntimeManager.isInstalled(context.filesDir, javaMajor)) {
-                    "Сначала установи Java $javaMajor на главной странице."
+                val runtimeMajorForProfile = JavaRuntimeManager.runtimeMajorFor(javaMajor)
+                    ?: throw IllegalStateException("Профилю нужна Java $javaMajor; подходящий Android-runtime пока не подключён.")
+                check(JavaRuntimeManager.isInstalled(context.filesDir, runtimeMajorForProfile)) {
+                    "Сначала установи Android OpenJDK $runtimeMajorForProfile на главной странице."
                 }
                 val plan = withContext(Dispatchers.IO) {
                     MinecraftLaunchPlanBuilder.build(
                         versionId = profileId,
                         metadata = metadata,
                         gameDirectory = gameDirectory,
-                        runtimeHome = JavaRuntimeManager.runtimeHome(context.filesDir, javaMajor),
+                        runtimeHome = JavaRuntimeManager.runtimeHome(context.filesDir, runtimeMajorForProfile),
                         playerName = playerName,
                         instanceDirectory = File(gameDirectory, "profiles/$version/fabric")
                     )
@@ -664,7 +669,7 @@ private fun ModsPage(version: String, gameDirectory: File, playerName: String) {
                     runCatching {
                         MinecraftLaunchConfigurationBuilder.build(
                             plan = plan,
-                            runtimeHome = JavaRuntimeManager.runtimeHome(context.filesDir, javaMajor),
+                            runtimeHome = JavaRuntimeManager.runtimeHome(context.filesDir, runtimeMajorForProfile),
                             gameRoot = gameDirectory,
                             nativeLibraryDirectory = File(gameDirectory, "native/android-arm64")
                         )
