@@ -66,10 +66,10 @@ internal object VersionMetadataResolver {
             gameDirectory = gameDirectory,
             depth = depth + 1
         )
-        return merge(resolvedParent, metadata)
+        return mergeLauncherProfile(resolvedParent, metadata)
     }
 
-    private fun merge(parent: JSONObject, child: JSONObject): JSONObject {
+    internal fun mergeLauncherProfile(parent: JSONObject, child: JSONObject): JSONObject {
         val result = JSONObject(parent.toString())
         val keys = child.keys()
         while (keys.hasNext()) {
