@@ -40,9 +40,9 @@ object ModsStore {
     fun modsDirectory(gameDirectory: File, gameVersion: String, loader: String): File {
         require(gameVersion.matches(Regex("[A-Za-z0-9._-]{1,80}"))) { "Недопустимая версия Minecraft" }
         require(loader in supportedLoaders) { "Неизвестный загрузчик модов" }
-        val root = File(gameDirectory, "mods").canonicalFile
-        val target = File(root, "$gameVersion/$loader").canonicalFile
-        require(target.path.startsWith(root.path + File.separator)) { "Путь к папке модов недопустим" }
+        val profilesRoot = File(gameDirectory, "profiles").canonicalFile
+        val target = File(profilesRoot, "$gameVersion/$loader/mods").canonicalFile
+        require(target.path.startsWith(profilesRoot.path + File.separator)) { "Путь к папке модов недопустим" }
         check(target.mkdirs() || target.isDirectory) { "Не удалось создать папку модов" }
         return target
     }
@@ -105,8 +105,10 @@ object ModsStore {
         val file = mod.file.canonicalFile
         val parent = file.parentFile?.canonicalFile
             ?: throw IllegalArgumentException("Некорректный файл мода")
-        require(parent.path.contains("${File.separator}mods${File.separator}")) {
-            "Можно удалять только файлы из папки mods"
+        require(parent.name == "mods" &&
+            parent.parentFile?.parentFile?.name == "profiles"
+        ) {
+            "Можно удалять только файлы из папки профиля mods"
         }
         check(file.isFile && file.delete()) { "Не удалось удалить мод" }
     }
