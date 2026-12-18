@@ -152,7 +152,7 @@ object ModsStore {
     }
 
     internal fun verifyJar(file: File) {
-        require(file.isFile && file.length() in 1..MAX_MOD_BYTES) { "Некорректный размер JAR-файла" }
+        require(file.isFile && file.length() in 1L..MAX_MOD_BYTES) { "Некорректный размер JAR-файла" }
         val hasEntries = runCatching {
             ZipFile(file).use { zip -> zip.entries().hasMoreElements() }
         }.getOrDefault(false)
@@ -237,7 +237,7 @@ object ModrinthApi {
         val expectedSize = fileInfo.optLong("size", -1L)
         require(fileName.isNotBlank() && fileName.endsWith(".jar", true)) { "Некорректное имя файла на Modrinth" }
         require(address.startsWith("https://")) { "Разрешены только HTTPS-ссылки" }
-        require(expectedSize in 1..MAX_MOD_BYTES) { "Размер мода превышает лимит 150 МБ или некорректен" }
+        require(expectedSize in 1L..MAX_MOD_BYTES) { "Размер мода превышает лимит 150 МБ или некорректен" }
         require(expectedSha512.matches(Regex("[a-fA-F0-9]{128}"))) { "Modrinth не предоставил корректный SHA-512" }
 
         val directory = ModsStore.modsDirectory(gameDirectory, gameVersion, loader)
