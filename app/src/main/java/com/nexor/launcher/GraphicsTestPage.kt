@@ -146,14 +146,27 @@ private class GraphicsProbeView(
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
         if (event.pointerCount > 0) {
-            val index = event.actionIndex.coerceIn(0, event.pointerCount - 1)
-            runCatching {
-                JavaRuntimeBridge.pushTouchEvent(
-                    event.actionMasked,
-                    event.getX(index),
-                    event.getY(index),
-                    event.getPointerId(index)
-                )
+            if (event.actionMasked == MotionEvent.ACTION_MOVE) {
+                for (index in 0 until event.pointerCount) {
+                    runCatching {
+                        JavaRuntimeBridge.pushTouchEvent(
+                            event.actionMasked,
+                            event.getX(index),
+                            event.getY(index),
+                            event.getPointerId(index)
+                        )
+                    }
+                }
+            } else {
+                val index = event.actionIndex.coerceIn(0, event.pointerCount - 1)
+                runCatching {
+                    JavaRuntimeBridge.pushTouchEvent(
+                        event.actionMasked,
+                        event.getX(index),
+                        event.getY(index),
+                        event.getPointerId(index)
+                    )
+                }
             }
         }
         requestFocus()
