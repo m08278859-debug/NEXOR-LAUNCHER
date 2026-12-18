@@ -2,7 +2,7 @@
 
 An independent Android launcher project for Minecraft Java Edition.
 
-## Current status: Alpha 0.5 — metadata and asset preparation
+## Current status: Alpha 0.5.1 — launch-plan and runtime preflight
 
 The app loads the official Mojang Java Edition version manifest and downloads
 the selected version metadata, client JAR, compatible ordinary libraries,
@@ -11,7 +11,7 @@ Inherited version metadata is resolved recursively (with cycle/depth checks):
 libraries are merged by Maven coordinate, game/JVM argument arrays are
 combined, and child metadata overrides inherited fields. The original Mojang
 JSON is kept intact; a separate effective JSON is written for diagnostics.
-Library OS/architecture/feature rules are evaluated for Linux ARM64. A diagnostic launch-plan builder now prepares the classpath, resolves modern and legacy JVM/game arguments, applies Mojang rule conditions, and reports unresolved placeholders. The app exposes this check on the home page; it does not execute the plan.
+Library OS/architecture/feature rules are evaluated for Linux ARM64. A diagnostic launch-plan builder now prepares the classpath, resolves modern and legacy JVM/game arguments, fills logging-path and version-type placeholders, and reports unresolved placeholders. It distinguishes missing libraries from libraries correctly excluded by platform rules. Preflight also checks the logging configuration, asset index and indexed object files before considering metadata complete. The app exposes this check on the home page; it does not execute the plan.
 
 Legacy virtual-asset and `map_to_resources` aliases are prepared from the
 asset index. The installer indexes object hashes first to avoid repeatedly
@@ -82,8 +82,9 @@ runnable until its exact metadata and launch path have been validated.
 ## Build
 
 Open this repository in Android Studio (JDK 17, Android SDK 35, NDK
-28.2.13676358, CMake 3.22.1). CI runs local JVM tests for launch-plan parsing
-and rule evaluation, then builds and uploads the arm64-v8a debug APK.
+28.2.13676358, CMake 3.22.1). CI runs local JVM tests for launch-plan parsing, Mojang rules, missing libraries,
+logging configuration and asset completeness, then builds and uploads the
+arm64-v8a debug APK.
 
 ## Licensing
 
