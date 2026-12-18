@@ -1,11 +1,17 @@
 #include <jni.h>
 #include <android/log.h>
+#include <EGL/egl.h>
 #include <dlfcn.h>
 #include <dirent.h>
 #include <sys/stat.h>
 
 #include <algorithm>
+#include <atomic>
+#include <cstdint>
+#include <deque>
+#include <iomanip>
 #include <mutex>
+#include <sstream>
 #include <string>
 #include <vector>
 
@@ -14,12 +20,21 @@
 
 using CreateJavaVmFn = jint (JNICALL *)(JavaVM**, void**, void*);
 constexpr jint kEmbeddedJniVersion18 = 0x00010008;
+constexpr size_t kMaxInputEvents = 1024;
 
 namespace {
 std::mutex gMutex;
 JavaVM* gJavaVm = nullptr;
 void* gJvmLibrary = nullptr;
 std::vector<void*> gDependencyLibraries;
+
+std::mutex gInputMutex;
+std::deque<std::string> gInputEvents;
+EGLDisplay gEglDisplay = EGL_NO_DISPLAY;
+EGLContext gEglContext = EGL_NO_CONTEXT;
+EGLSurface gEglSurface = EGL_NO_SURFACE;
+std::atomic<int> gSurfaceWidth{0};
+std::atomic<int> gSurfaceHeight{0};
 
 jstring makeResult(JNIEnv* env, const std::string& value) {
     return env->NewStringUTF(value.c_str());
@@ -32,6 +47,14 @@ std::string fromJava(JNIEnv* env, jstring value) {
     std::string result(chars);
     env->ReleaseStringUTFChars(value, chars);
     return result;
+}
+
+void enqueueInputEvent(const std::string& event) {
+    std::lock_guard<std::mutex> guard(gInputMutex);
+    if (gInputEvents.size() >= kMaxInputEvents) {
+        gInputEvents.pop_front();
+    }
+    gInputEvents.push_back(event);
 }
 
 void collectSharedObjects(const std::string& directory, std::vector<std::string>& output) {
@@ -88,6 +111,86 @@ void preloadRuntimeDependencies(const std::string& directory) {
     }
 }
 
+std::string eglHandleText(uintptr_t handle) {
+    std::ostringstream stream;
+    stream << "0x" << std::hex << handle;
+    return stream.str();
+}
+}
+
+extern "C"
+JNIEXPORT jstring JNICALL
+Java_com_nexor_launcher_JavaRuntimeBridge_captureCurrentEglContext(
+        JNIEnv* env,
+        jobject /* receiver */) {
+    const EGLDisplay display = eglGetCurrentDisplay();
+    const EGLContext context = eglGetCurrentContext();
+    const EGLSurface surface = eglGetCurrentSurface(EGL_DRAW);
+
+    if (display == EGL_NO_DISPLAY || context == EGL_NO_CONTEXT || surface == EGL_NO_SURFACE) {
+        return makeResult(env, "ERROR: no current EGL display/context/surface on render thread");
+    }
+
+    gEglDisplay = display;
+    gEglContext = context;
+    gEglSurface = surface;
+
+    EGLint clientVersion = 0;
+    eglQueryContext(display, context, EGL_CONTEXT_CLIENT_VERSION, &clientVersion);
+    std::ostringstream result;
+    result << "OK: native EGL context captured; ES " << clientVersion
+           << "; context=" << eglHandleText(reinterpret_cast<uintptr_t>(context));
+    return makeResult(env, result.str());
+}
+
+extern "C"
+JNIEXPORT void JNICALL
+Java_com_nexor_launcher_JavaRuntimeBridge_updateGraphicsSurfaceSize(
+        JNIEnv* /* env */,
+        jobject /* receiver */,
+        jint width,
+        jint height) {
+    gSurfaceWidth.store(std::max(0, static_cast<int>(width)));
+    gSurfaceHeight.store(std::max(0, static_cast<int>(height)));
+}
+
+extern "C"
+JNIEXPORT void JNICALL
+Java_com_nexor_launcher_JavaRuntimeBridge_pushTouchEvent(
+        JNIEnv* /* env */,
+        jobject /* receiver */,
+        jint action,
+        jfloat x,
+        jfloat y,
+        jint pointerId) {
+    std::ostringstream event;
+    event << "TOUCH|" << action << "|" << pointerId << "|"
+          << std::fixed << std::setprecision(2) << x << "|" << y;
+    enqueueInputEvent(event.str());
+}
+
+extern "C"
+JNIEXPORT void JNICALL
+Java_com_nexor_launcher_JavaRuntimeBridge_pushKeyEvent(
+        JNIEnv* /* env */,
+        jobject /* receiver */,
+        jint keyCode,
+        jint action) {
+    std::ostringstream event;
+    event << "KEY|" << keyCode << "|" << action;
+    enqueueInputEvent(event.str());
+}
+
+extern "C"
+JNIEXPORT jstring JNICALL
+Java_com_nexor_launcher_JavaRuntimeBridge_pollInputEvent(
+        JNIEnv* env,
+        jobject /* receiver */) {
+    std::lock_guard<std::mutex> guard(gInputMutex);
+    if (gInputEvents.empty()) return nullptr;
+    std::string event = std::move(gInputEvents.front());
+    gInputEvents.pop_front();
+    return makeResult(env, event);
 }
 
 extern "C"
