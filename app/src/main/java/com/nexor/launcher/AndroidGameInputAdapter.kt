@@ -79,7 +79,9 @@ internal class AndroidGameInputAdapter(
 
     @Synchronized
     fun releaseAll() {
-        pressedKeys.toList().forEach { keySink(it, KEY_ACTION_UP) }
+        pressedKeys.toList().forEach {
+            keySink(AndroidGlfwKeyCodeMapper.fromAndroid(it), KEY_ACTION_UP)
+        }
         pressedKeys.clear()
         if (primaryPointerId != null) {
             mouseButtonSink(MOUSE_BUTTON_LEFT, KEY_ACTION_UP, lastMouseX, lastMouseY)
