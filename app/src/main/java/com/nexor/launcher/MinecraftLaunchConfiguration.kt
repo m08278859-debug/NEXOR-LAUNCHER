@@ -24,8 +24,11 @@ internal object MinecraftLaunchConfigurationBuilder {
     private val requiredAndroidLibraries = listOf(
         "liblwjgl.so",
         "liblwjgl_opengl.so",
+        "liblwjgl_glfw.so",
         "libglfw.so",
-        "libopenal.so"
+        "liblwjgl_openal.so",
+        "libopenal.so",
+        "liblwjgl_stb.so"
     )
 
     fun build(
