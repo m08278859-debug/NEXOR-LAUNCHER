@@ -2,7 +2,7 @@
 
 An independent Android launcher project for Minecraft Java Edition.
 
-## Current status: Alpha 0.9.0 — Fabric profiles and embedded JVM invocation
+## Current status: Alpha 0.9.1 — Microsoft account sign-in and backend preparation
 
 The app loads the official Mojang Java Edition version manifest without
 hard-coding a fixed version range. The Versions screen can search and filter
