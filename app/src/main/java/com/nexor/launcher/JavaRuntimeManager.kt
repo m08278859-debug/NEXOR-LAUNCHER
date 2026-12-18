@@ -81,7 +81,7 @@ object JavaRuntimeManager {
             .firstOrNull { it.startsWith("JAVA_VERSION=") } ?: return null
         val version = versionLine.substringAfter("=").trim().trim('"')
         val normalized = if (version.startsWith("1.")) version.removePrefix("1.") else version
-        return Regex("""^(\\d+)""").find(normalized)?.groupValues?.get(1)?.toIntOrNull()
+        return Regex("""^(\d+)""").find(normalized)?.groupValues?.get(1)?.toIntOrNull()
     }
 
     private fun versionMatches(releaseText: String, major: Int): Boolean =
