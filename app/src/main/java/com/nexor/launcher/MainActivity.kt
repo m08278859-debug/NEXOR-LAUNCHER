@@ -396,20 +396,24 @@ private fun HomePage(
             Text(status, color = Muted, fontSize = 11.sp)
             Spacer(Modifier.height(14.dp))
             Text("ANDROID JAVA RUNTIME", color = Muted, fontSize = 10.sp, letterSpacing = 1.sp)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf(8, 17, 21, 25).forEach { major ->
-                    OutlinedButton(
-                        onClick = { onRuntimeMajorChange(major) },
-                        enabled = !runtimeInstalling,
-                        colors = ButtonDefaults.outlinedButtonColors(
-                            containerColor = if (runtimeMajor == major) Green.copy(alpha = .16f) else Color.Transparent,
-                            contentColor = if (runtimeMajor == major) Green else Muted
-                        ),
-                        border = androidx.compose.foundation.BorderStroke(
-                            1.dp,
-                            if (runtimeMajor == major) Green else Muted.copy(alpha = .35f)
-                        )
-                    ) { Text("Java $major") }
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf(8, 17, 21, 25).chunked(2).forEach { rowMajors ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        rowMajors.forEach { major ->
+                            OutlinedButton(
+                                onClick = { onRuntimeMajorChange(major) },
+                                enabled = !runtimeInstalling,
+                                colors = ButtonDefaults.outlinedButtonColors(
+                                    containerColor = if (runtimeMajor == major) Green.copy(alpha = .16f) else Color.Transparent,
+                                    contentColor = if (runtimeMajor == major) Green else Muted
+                                ),
+                                border = androidx.compose.foundation.BorderStroke(
+                                    1.dp,
+                                    if (runtimeMajor == major) Green else Muted.copy(alpha = .35f)
+                                )
+                            ) { Text("Java $major") }
+                        }
+                    }
                 }
             }
             Text(
