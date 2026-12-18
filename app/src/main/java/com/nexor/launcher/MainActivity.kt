@@ -12,6 +12,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -1186,7 +1187,7 @@ private fun formatModSize(sizeBytes: Long): String {
 }
 
 @Composable
-private fun SettingsPage(
+private fun ColumnScope.SettingsPage(
     playerName: String,
     accountSession: MinecraftAccountSession?,
     microsoftClientId: String,
