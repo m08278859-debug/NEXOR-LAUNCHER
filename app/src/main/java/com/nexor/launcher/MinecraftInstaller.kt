@@ -20,7 +20,8 @@ data class InstallResult(
     val versionDirectory: File,
     val installedClient: File,
     val downloadedAssets: Int,
-    val downloadedLibraries: Int
+    val downloadedLibraries: Int,
+    val requiredJavaMajor: Int
 )
 
 private data class LibraryArtifact(val url: String, val path: String, val sha1: String?)
@@ -41,6 +42,8 @@ class MinecraftInstaller {
         val versionJsonFile = File(versionDirectory, "${version.id}.json")
         downloadTo(version.url, versionJsonFile, null)
         val metadata = JSONObject(versionJsonFile.readText(Charsets.UTF_8))
+        val requiredJavaMajor = metadata.optJSONObject("javaVersion")?.optInt("majorVersion") ?: 8
+        require(requiredJavaMajor in 8..99) { "Invalid required Java major version" }
 
         val clientInfo = metadata.optJSONObject("downloads")?.optJSONObject("client")
             ?: throw IllegalStateException("У этой версии нет клиентского JAR для загрузки")
@@ -144,7 +147,8 @@ class MinecraftInstaller {
             versionDirectory = versionDirectory,
             installedClient = clientJar,
             downloadedAssets = downloadedAssets,
-            downloadedLibraries = libraryCounter.get()
+            downloadedLibraries = libraryCounter.get(),
+            requiredJavaMajor = requiredJavaMajor
         )
     }
 
