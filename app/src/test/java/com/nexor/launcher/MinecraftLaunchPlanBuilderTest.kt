@@ -1397,7 +1397,8 @@ class MinecraftLaunchPlanBuilderTest {
             accessToken = "test-minecraft-access-token",
             refreshToken = "test-refresh-token",
             expiresAtEpochSeconds = System.currentTimeMillis() / 1000L + 3600,
-            xuid = "1234567890123456"
+            xuid = "1234567890123456",
+            clientId = "01234567-89ab-cdef-0123-456789abcdef"
         )
 
         val plan = MinecraftLaunchPlanBuilder.build(
