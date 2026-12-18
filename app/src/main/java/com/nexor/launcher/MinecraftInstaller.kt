@@ -220,7 +220,10 @@ class MinecraftInstaller {
         val artifact = parts[1]
         val version = parts[2]
         val classifierValue = parts.getOrNull(3).orEmpty()
-        if (classifierValue.startsWith("natives")) return null
+        // Legacy LWJGL 2 coordinates used both "natives-windows" and
+        // "windows-natives" classifier ordering; none of those desktop JARs
+        // belongs on Android's Java classpath.
+        if (classifierValue.contains("natives", ignoreCase = true)) return null
         val extension = coordinateAndExtension.getOrNull(1)
             ?.takeIf { it.isNotBlank() } ?: "jar"
         if (!extension.matches(Regex("[A-Za-z0-9]{1,10}"))) return null
