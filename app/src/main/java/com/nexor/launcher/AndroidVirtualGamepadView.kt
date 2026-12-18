@@ -47,6 +47,7 @@ internal class AndroidVirtualGamepadView(
     init {
         isClickable = true
         isFocusable = true
+        isFocusableInTouchMode = true
         setWillNotDraw(false)
         setBackgroundColor(Color.TRANSPARENT)
     }
@@ -74,6 +75,7 @@ internal class AndroidVirtualGamepadView(
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
+        requestFocus()
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
                 val index = event.actionIndex
@@ -115,6 +117,28 @@ internal class AndroidVirtualGamepadView(
         }
         invalidate()
         return true
+    }
+
+    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        input.setActionKey(keyCode, true)
+        input.recordCharacter(event.unicodeChar)
+        return true
+    }
+
+    override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean {
+        input.setActionKey(keyCode, false)
+        return true
+    }
+
+    override fun onGenericMotionEvent(event: MotionEvent): Boolean {
+        if (event.action == MotionEvent.ACTION_SCROLL) {
+            input.onScroll(
+                event.getAxisValue(MotionEvent.AXIS_HSCROLL),
+                event.getAxisValue(MotionEvent.AXIS_VSCROLL)
+            )
+            return true
+        }
+        return super.onGenericMotionEvent(event)
     }
 
     override fun onDetachedFromWindow() {
