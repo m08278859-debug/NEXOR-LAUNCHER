@@ -42,6 +42,34 @@ class JavaRuntimeCompatibilityTest {
     }
 
     @Test
+    fun resolvesModernAndLegacyAndroidHotspotLayouts() {
+        val modern = java.io.File.createTempFile("runtime-modern", "dir")
+        modern.delete()
+        modern.mkdirs()
+        try {
+            val modernVm = java.io.File(modern, "lib/server/libjvm.so")
+            modernVm.parentFile?.mkdirs()
+            modernVm.writeBytes(byteArrayOf(1))
+            assertEquals(modernVm, JavaRuntimeManager.hotspotLibrary(modern))
+        } finally {
+            modern.deleteRecursively()
+        }
+
+        val legacy = java.io.File.createTempFile("runtime-legacy", "dir")
+        legacy.delete()
+        legacy.mkdirs()
+        try {
+            val legacyVm = java.io.File(legacy, "lib/aarch64/server/libjvm.so")
+            legacyVm.parentFile?.mkdirs()
+            legacyVm.writeBytes(byteArrayOf(1))
+            assertEquals(legacyVm, JavaRuntimeManager.hotspotLibrary(legacy))
+            assertTrue(JavaRuntimeManager.nativeLibraryDirectories(legacy).contains(legacyVm.parentFile))
+        } finally {
+            legacy.deleteRecursively()
+        }
+    }
+
+    @Test
     fun exposesOnlyRuntimesWithPinnedArm64Archives() {
         assertEquals(listOf(8, 17, 21, 25), JavaRuntimeManager.supportedMajors())
         assertEquals(17, JavaRuntimeManager.runtimeMajorFor(16))
