@@ -4,6 +4,7 @@ import android.os.Build
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.apache.commons.compress.archivers.tar.TarArchiveInputStream
+import org.apache.commons.compress.compressors.gzip.GzipCompressorInputStream
 import org.apache.commons.compress.compressors.xz.XZCompressorInputStream
 import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
@@ -16,41 +17,72 @@ import java.nio.file.Files
 import java.nio.file.Path
 import java.security.MessageDigest
 
-/**
- * Downloads a pinned, source-built OpenJDK 21 Android runtime.
- *
- * The runtime is fetched on demand and is never bundled into the APK.
- * This first runtime target is arm64-v8a / Android 10+.
- */
+private enum class RuntimeArchiveFormat { TAR_XZ, TAR_GZ }
+
+private data class RuntimeSpec(
+    val major: Int,
+    val folder: String,
+    val archiveUrl: String,
+    val archiveSha256: String,
+    val archiveFileName: String,
+    val format: RuntimeArchiveFormat
+)
+
+/** Installs Android ARM64 OpenJDK runtimes on demand. */
 object JavaRuntimeManager {
-    const val RUNTIME_FOLDER = "java-21.0.12.8-nl1"
-    private const val ARCHIVE_URL =
-        "https://github.com/Unxkki/nlauncher-jre-android/releases/download/jre21-21.0.12.8-nl1/jre21-android-arm64.tar.xz"
-    private const val ARCHIVE_SHA256 =
-        "60f96068aa26f8d36241de8ff82b13484ee3a4c2033bda6aa1a0008fef7ff869"
-    private const val MAX_ARCHIVE_BYTES = 60L * 1024L * 1024L
-    private const val MAX_EXTRACTED_BYTES = 600L * 1024L * 1024L
+    private val SPECS = mapOf(
+        17 to RuntimeSpec(
+            major = 17,
+            folder = "java-17-termux-17.0.21-r3",
+            archiveUrl = "https://github.com/GRU953/pocketforge-toolchain/releases/download/toolchain-2026.11.01.2/runtime-jdk17-arm64-17.0.21-1-r3.tar.gz",
+            archiveSha256 = "6cf7746b95acc8ed486d258edb054d525b6a9926ca55f2be24a2e7f8f544e90f",
+            archiveFileName = "runtime-jdk17-arm64-17.0.21-1-r3.tar.gz",
+            format = RuntimeArchiveFormat.TAR_GZ
+        ),
+        21 to RuntimeSpec(
+            major = 21,
+            folder = "java-21.0.12.8-nl1",
+            archiveUrl = "https://github.com/Unxkki/nlauncher-jre-android/releases/download/jre21-21.0.12.8-nl1/jre21-android-arm64.tar.xz",
+            archiveSha256 = "60f96068aa26f8d36241de8ff82b13484ee3a4c2033bda6aa1a0008fef7ff869",
+            archiveFileName = "jre21-android-arm64.tar.xz",
+            format = RuntimeArchiveFormat.TAR_XZ
+        )
+    )
 
-    fun runtimeHome(filesDir: File): File =
-        File(File(filesDir, "runtimes"), RUNTIME_FOLDER)
+    private const val MAX_ARCHIVE_BYTES = 130L * 1024L * 1024L
+    private const val MAX_EXTRACTED_BYTES = 1_200L * 1024L * 1024L
 
-    fun isInstalled(filesDir: File): Boolean {
-        val home = runtimeHome(filesDir)
+    private fun spec(major: Int): RuntimeSpec =
+        SPECS[major] ?: throw IllegalArgumentException("Java $major пока не поддерживается")
+
+    private fun versionMatches(releaseText: String, major: Int): Boolean =
+        Regex("JAVA_VERSION=\\"?" + major + "\\.").containsMatchIn(releaseText)
+
+    fun supportedMajors(): List<Int> = SPECS.keys.sorted()
+
+    fun runtimeHome(filesDir: File, javaMajor: Int = 21): File =
+        File(File(filesDir, "runtimes"), spec(javaMajor).folder)
+
+    fun dependencyDirectory(filesDir: File, javaMajor: Int): File =
+        File(runtimeHome(filesDir, javaMajor), "lib/nexor-deps")
+
+    fun isInstalled(filesDir: File, javaMajor: Int = 21): Boolean {
+        val home = runtimeHome(filesDir, javaMajor)
         val release = File(home, "release")
         val vm = File(home, "lib/server/libjvm.so")
         if (!release.isFile || !vm.isFile) return false
-        val version = runCatching {
-            release.readLines().firstOrNull { it.startsWith("JAVA_VERSION=") }.orEmpty()
-        }.getOrDefault("")
-        return version.contains("21.")
+        val version = runCatching { release.readText() }.getOrDefault("")
+        return versionMatches(version, javaMajor)
     }
 
     suspend fun install(
         filesDir: File,
+        javaMajor: Int = 21,
         onProgress: suspend (String) -> Unit
     ): File = withContext(Dispatchers.IO) {
-        check(Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            "Для этого Java-runtime нужен Android 10 или новее"
+        val runtimeSpec = spec(javaMajor)
+        check(Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            "Для этого runtime нужен Android 8 или новее"
         }
         check(Build.SUPPORTED_ABIS.any { it == "arm64-v8a" }) {
             "Этот Java-runtime пока собран только для ARM64"
@@ -60,42 +92,70 @@ object JavaRuntimeManager {
         check(runtimeRoot.mkdirs() || runtimeRoot.isDirectory) {
             "Не удалось создать каталог runtime"
         }
-        val destination = runtimeHome(filesDir)
-        if (isInstalled(filesDir)) {
-            onProgress("Java 21 уже установлена")
+        val destination = runtimeHome(filesDir, javaMajor)
+        if (isInstalled(filesDir, javaMajor)) {
+            onProgress("Java $javaMajor уже установлена")
             return@withContext destination
         }
 
-        val archive = File(runtimeRoot, "jre21-android-arm64.tar.xz.part")
-        val staging = File(runtimeRoot, ".jre21-staging")
+        val archive = File(runtimeRoot, runtimeSpec.archiveFileName + ".part")
+        val staging = File(runtimeRoot, ".java-" + javaMajor + "-staging")
         deleteTree(staging.toPath())
         check(staging.mkdirs() || staging.isDirectory) {
             "Не удалось подготовить каталог распаковки"
         }
 
         try {
-            onProgress("Скачиваем OpenJDK 21 для Android ARM64…")
-            downloadAndVerify(ARCHIVE_URL, archive)
-            onProgress("Проверка SHA-256 пройдена. Распаковываем Java…")
-            extractTarXz(archive, staging)
+            onProgress("Скачиваем OpenJDK $javaMajor для Android ARM64…")
+            downloadAndVerify(runtimeSpec.archiveUrl, archive, runtimeSpec.archiveSha256)
+            onProgress("SHA-256 совпал. Распаковываем Java $javaMajor…")
+            extractArchive(archive, staging, runtimeSpec.format)
 
-            val extractedHome = File(staging, "jre-21")
-            check(File(extractedHome, "bin/java").isFile) {
-                "В архиве отсутствует Java launcher"
-            }
-            check(File(extractedHome, "lib/server/libjvm.so").isFile) {
-                "В архиве отсутствует HotSpot VM"
-            }
-            val release = File(extractedHome, "release")
-            check(release.isFile && release.readText().contains("21.")) {
-                "Версия распакованного runtime не совпадает с Java 21"
-            }
+            val extractedHome = findRuntimeHome(staging, javaMajor)
+                ?: throw IllegalStateException(
+                    "В архиве Java $javaMajor не найден runtime с bin/java и lib/server/libjvm.so"
+                )
 
             if (destination.exists()) deleteTree(destination.toPath())
             check(extractedHome.renameTo(destination)) {
                 "Не удалось установить Java в каталог приложения"
             }
-            onProgress("Java 21 установлена. Подготавливаем проверку JVM…")
+
+            // The Termux Java 17 bundle also carries shared-library dependencies
+            // outside the JDK tree. Copy them into an app-private directory so
+            // JNI can preload them before opening libjvm.so.
+            val dependencyRoot = File(destination, "lib/nexor-deps")
+            val externalLibraries = staging.walkTopDown().filter { file ->
+                file.isFile && file.name.endsWith(".so") &&
+                    !runCatching {
+                        file.canonicalPath.startsWith(destination.canonicalPath + File.separator)
+                    }.getOrDefault(false)
+            }.toList()
+
+            if (externalLibraries.isNotEmpty()) {
+                check(dependencyRoot.mkdirs() || dependencyRoot.isDirectory) {
+                    "Не удалось подготовить каталог зависимостей Java"
+                }
+                externalLibraries.forEach { source ->
+                    val relative = source.relativeTo(staging).invariantSeparatorsPath
+                    val target = safeChild(dependencyRoot, relative)
+                    target.parentFile?.let {
+                        check(it.mkdirs() || it.isDirectory) {
+                            "Не удалось создать каталог библиотеки"
+                        }
+                    }
+                    source.copyTo(target, overwrite = true)
+                }
+            }
+
+            val release = File(destination, "release")
+            check(release.isFile && versionMatches(release.readText(), javaMajor)) {
+                "Версия распакованного runtime не совпадает с Java $javaMajor"
+            }
+            check(File(destination, "lib/server/libjvm.so").isFile) {
+                "В установленном runtime отсутствует HotSpot VM"
+            }
+            onProgress("Java $javaMajor установлена. Подготавливаем проверку JVM…")
             destination
         } finally {
             archive.delete()
@@ -103,13 +163,13 @@ object JavaRuntimeManager {
         }
     }
 
-    private fun downloadAndVerify(address: String, destination: File) {
+    private fun downloadAndVerify(address: String, destination: File, expectedSha256: String) {
         require(address.startsWith("https://")) { "Разрешены только HTTPS-загрузки" }
         val connection = (URL(address).openConnection() as HttpURLConnection).apply {
             connectTimeout = 20_000
-            readTimeout = 90_000
+            readTimeout = 120_000
             requestMethod = "GET"
-            setRequestProperty("User-Agent", "NEXOR-Launcher/0.3 Android")
+            setRequestProperty("User-Agent", "NEXOR-Launcher/0.4 Android")
             instanceFollowRedirects = true
         }
         val digest = MessageDigest.getInstance("SHA-256")
@@ -138,7 +198,7 @@ object JavaRuntimeManager {
                 }
             }
             val actualHash = digest.digest().joinToString("") { "%02x".format(it) }
-            check(actualHash == ARCHIVE_SHA256) {
+            check(actualHash == expectedSha256.lowercase()) {
                 "SHA-256 архива Java не совпал с опубликованным значением"
             }
         } finally {
@@ -146,17 +206,19 @@ object JavaRuntimeManager {
         }
     }
 
-    private fun extractTarXz(archive: File, destination: File) {
+    private fun extractArchive(archive: File, destination: File, format: RuntimeArchiveFormat) {
+        val raw = BufferedInputStream(FileInputStream(archive))
+        val decompressed = when (format) {
+            RuntimeArchiveFormat.TAR_XZ -> XZCompressorInputStream(raw)
+            RuntimeArchiveFormat.TAR_GZ -> GzipCompressorInputStream(raw)
+        }
         val root = destination.toPath().toAbsolutePath().normalize()
         var extractedBytes = 0L
-        TarArchiveInputStream(
-            XZCompressorInputStream(BufferedInputStream(FileInputStream(archive)))
-        ).use { tar ->
+        TarArchiveInputStream(decompressed).use { tar ->
             while (true) {
                 val entry = tar.nextTarEntry ?: break
                 val output = safeArchivePath(root, entry.name)
                 if (output == root) continue
-
                 when {
                     entry.isDirectory -> Files.createDirectories(output)
                     entry.isSymbolicLink -> {
@@ -192,11 +254,24 @@ object JavaRuntimeManager {
         }
     }
 
+    private fun findRuntimeHome(staging: File, javaMajor: Int): File? =
+        staging.walkTopDown()
+            .filter { it.isDirectory }
+            .firstOrNull { candidate ->
+                val release = File(candidate, "release")
+                val java = File(candidate, "bin/java")
+                val vm = File(candidate, "lib/server/libjvm.so")
+                release.isFile && java.isFile && vm.isFile &&
+                    runCatching {
+                        versionMatches(release.readText(), javaMajor)
+                    }.getOrDefault(false)
+            }
+
     private fun safeArchivePath(root: Path, entryName: String): Path {
         require(entryName.isNotBlank()) { "Пустой путь в архиве Java" }
         val relative = java.nio.file.Paths.get(entryName.replace('\\', '/')).normalize()
         require(!relative.isAbsolute) { "Абсолютный путь в архиве Java запрещён" }
-        require(relative.none { it.toString() == ".." }) {
+        require(!relative.any { it.toString() == ".." }) {
             "Попытка выхода из каталога runtime"
         }
         val output = root.resolve(relative).normalize()
@@ -204,11 +279,22 @@ object JavaRuntimeManager {
         return output
     }
 
+    private fun safeChild(parent: File, relativePath: String): File {
+        val root = parent.canonicalFile
+        val target = File(root, relativePath).canonicalFile
+        require(target.path.startsWith(root.path + File.separator)) {
+            "Unsafe path in runtime dependencies"
+        }
+        return target
+    }
+
     private fun deleteTree(path: Path) {
         if (!Files.exists(path)) return
         Files.walkFileTree(path, object : java.nio.file.SimpleFileVisitor<Path>() {
-            override fun visitFile(file: Path, attrs: java.nio.file.attribute.BasicFileAttributes)
-                : java.nio.file.FileVisitResult {
+            override fun visitFile(
+                file: Path,
+                attrs: java.nio.file.attribute.BasicFileAttributes
+            ): java.nio.file.FileVisitResult {
                 Files.deleteIfExists(file)
                 return java.nio.file.FileVisitResult.CONTINUE
             }
