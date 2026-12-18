@@ -1,6 +1,9 @@
 package com.nexor.launcher
 
 import android.os.Bundle
+import android.provider.OpenableColumns
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
@@ -264,7 +267,7 @@ private fun NexorApp() {
                     }
                     Spacer(Modifier.weight(1f))
                     Surface(color = Green.copy(alpha = .12f), shape = RoundedCornerShape(20.dp)) {
-                        Text("ALPHA 0.5.1", color = Green, modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        Text("ALPHA 0.6.0", color = Green, modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp), fontSize = 10.sp, fontWeight = FontWeight.Bold)
                     }
                 }
                 Spacer(Modifier.height(24.dp))
@@ -304,7 +307,7 @@ private fun NexorApp() {
                             }
                         }
                     )
-                    Page.MODS -> ModsPage()
+                    Page.MODS -> ModsPage(version = selectedVersion, gameDirectory = File(context.filesDir, "minecraft"))
                     Page.SETTINGS -> SettingsPage(onOpenGraphics = { page = Page.GRAPHICS_TEST })
                     Page.GRAPHICS_TEST -> GraphicsTestPage()
                 }
@@ -545,17 +548,322 @@ private fun VersionsPage(
 }
 
 @Composable
-private fun ModsPage() {
-    Text("БИБЛИОТЕКА МОДОВ", fontSize = 22.sp, fontWeight = FontWeight.Bold)
-    Text("Управление модами добавим после проверки базового игрового запуска.", color = Muted, fontSize = 12.sp)
-    Spacer(Modifier.height(18.dp))
-    Surface(color = Panel, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Icon(Icons.Default.Extension, contentDescription = null, tint = Green, modifier = Modifier.size(42.dp))
-            Spacer(Modifier.height(10.dp))
-            Text("Моды пока не установлены", fontWeight = FontWeight.Bold)
-            Text("Здесь появятся Forge, Fabric, NeoForge и моды Nexter Studio.", color = Muted, fontSize = 12.sp)
+private fun ModsPage(version: String, gameDirectory: File) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val loaders = listOf(
+        "fabric" to "Fabric",
+        "forge" to "Forge",
+        "neoforge" to "NeoForge",
+        "quilt" to "Quilt"
+    )
+    var loader by remember { mutableStateOf("fabric") }
+    var query by remember { mutableStateOf("") }
+    var results by remember { mutableStateOf(emptyList<ModrinthProject>()) }
+    var installed by remember(version, loader) {
+        mutableStateOf(ModsStore.list(gameDirectory, version, loader))
+    }
+    var busyAction by remember { mutableStateOf("") }
+    var status by remember {
+        mutableStateOf("Поиск по Modrinth и импорт JAR-файлов с устройства.")
+    }
+    var pendingRemoval by remember { mutableStateOf<InstalledMod?>(null) }
+
+    fun refreshInstalled() {
+        installed = ModsStore.list(gameDirectory, version, loader)
+    }
+
+    val filePicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                busyAction = "import"
+                status = "Импортируем JAR-файл…"
+                try {
+                    val displayName = withContext(Dispatchers.IO) {
+                        context.contentResolver.query(
+                            uri,
+                            arrayOf(OpenableColumns.DISPLAY_NAME),
+                            null,
+                            null,
+                            null
+                        )?.use { cursor ->
+                            if (cursor.moveToFirst()) cursor.getString(0) else null
+                        } ?: "imported.jar"
+                    }
+                    val imported = withContext(Dispatchers.IO) {
+                        val input = context.contentResolver.openInputStream(uri)
+                            ?: throw IllegalStateException("Не удалось открыть выбранный файл")
+                        input.use {
+                            ModsStore.importJar(it, gameDirectory, version, loader, displayName)
+                        }
+                    }
+                    status = "Добавлен ${imported.file.name}. JAR-архив проверен."
+                    refreshInstalled()
+                } catch (error: Exception) {
+                    status = "Импорт не выполнен: ${error.message ?: error.javaClass.simpleName}"
+                } finally {
+                    busyAction = ""
+                }
+            }
         }
+    }
+
+    Column(Modifier.fillMaxSize()) {
+        Text("МОДЫ", fontSize = 22.sp, fontWeight = FontWeight.Bold)
+        Text("Minecraft $version · отдельная папка для каждого загрузчика", color = Muted, fontSize = 12.sp)
+        Spacer(Modifier.height(12.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+            loaders.forEach { (id, label) ->
+                val selected = loader == id
+                OutlinedButton(
+                    onClick = {
+                        loader = id
+                        status = "Выбран $label. Папка модов обновлена."
+                    },
+                    enabled = busyAction.isEmpty(),
+                    contentPadding = PaddingValues(horizontal = 9.dp, vertical = 5.dp),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = if (selected) Green.copy(alpha = .14f) else Color.Transparent,
+                        contentColor = if (selected) Green else Muted
+                    ),
+                    border = androidx.compose.foundation.BorderStroke(
+                        1.dp,
+                        if (selected) Green else Muted.copy(alpha = .3f)
+                    )
+                ) {
+                    Text(label, fontSize = 11.sp)
+                }
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        OutlinedButton(
+            onClick = {
+                filePicker.launch(arrayOf("application/java-archive", "application/octet-stream", "*/*"))
+            },
+            enabled = busyAction.isEmpty(),
+            modifier = Modifier.fillMaxWidth(),
+            colors = ButtonDefaults.outlinedButtonColors(contentColor = Green),
+            border = androidx.compose.foundation.BorderStroke(1.dp, Green.copy(alpha = .7f))
+        ) {
+            Icon(Icons.Default.FolderOpen, contentDescription = null)
+            Spacer(Modifier.width(8.dp))
+            Text("ДОБАВИТЬ .JAR С ТЕЛЕФОНА")
+        }
+        Spacer(Modifier.height(8.dp))
+        OutlinedTextField(
+            value = query,
+            onValueChange = { query = it.take(80) },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
+            label = { Text("Название мода на Modrinth") },
+            placeholder = { Text("Например, Sodium") },
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedBorderColor = Green,
+                unfocusedBorderColor = Muted.copy(alpha = .4f),
+                focusedTextColor = Color.White,
+                unfocusedTextColor = Color.White,
+                cursorColor = Green
+            )
+        )
+        Spacer(Modifier.height(6.dp))
+        Button(
+            onClick = {
+                scope.launch {
+                    busyAction = "search"
+                    status = "Ищем совместимые моды на Modrinth…"
+                    try {
+                        results = withContext(Dispatchers.IO) {
+                            ModrinthApi.search(query, version, loader)
+                        }
+                        status = "Найдено совместимых проектов: ${results.size}"
+                    } catch (error: Exception) {
+                        status = "Поиск не выполнен: ${error.message ?: error.javaClass.simpleName}"
+                    } finally {
+                        busyAction = ""
+                    }
+                }
+            },
+            enabled = busyAction.isEmpty(),
+            modifier = Modifier.fillMaxWidth(),
+            colors = ButtonDefaults.buttonColors(containerColor = Green, contentColor = Night)
+        ) {
+            if (busyAction == "search") {
+                CircularProgressIndicator(modifier = Modifier.size(18.dp), color = Night, strokeWidth = 2.dp)
+                Spacer(Modifier.width(8.dp))
+            } else {
+                Icon(Icons.Default.Search, contentDescription = null)
+                Spacer(Modifier.width(8.dp))
+            }
+            Text("НАЙТИ МОДЫ")
+        }
+        Text(status, color = Muted, fontSize = 11.sp, modifier = Modifier.padding(vertical = 7.dp))
+        Text("Путь: minecraft/mods/$version/$loader", color = Muted, fontSize = 10.sp)
+        Spacer(Modifier.height(8.dp))
+        LazyColumn(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            item {
+                Text("УСТАНОВЛЕНО (${installed.size})", color = Green, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+            }
+            if (installed.isEmpty()) {
+                item {
+                    Text("В этой папке пока нет JAR-файлов.", color = Muted, fontSize = 12.sp)
+                }
+            }
+            items(installed, key = { "installed:${it.file.name}" }) { mod ->
+                Surface(color = Panel, shape = RoundedCornerShape(13.dp), modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        Modifier.padding(horizontal = 11.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(mod.file.name, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                            Text(
+                                "${formatModSize(mod.sizeBytes)} · ${if (mod.enabled) "включён" else "отключён"}",
+                                color = Muted,
+                                fontSize = 10.sp
+                            )
+                        }
+                        IconButton(
+                            onClick = {
+                                scope.launch {
+                                    busyAction = "file"
+                                    try {
+                                        withContext(Dispatchers.IO) {
+                                            ModsStore.setEnabled(mod, !mod.enabled)
+                                        }
+                                        refreshInstalled()
+                                        status = if (mod.enabled) "Мод отключён." else "Мод включён."
+                                    } catch (error: Exception) {
+                                        status = "Не удалось изменить мод: ${error.message}"
+                                    } finally {
+                                        busyAction = ""
+                                    }
+                                }
+                            },
+                            enabled = busyAction.isEmpty()
+                        ) {
+                            Icon(
+                                if (mod.enabled) Icons.Default.ToggleOn else Icons.Default.ToggleOff,
+                                contentDescription = if (mod.enabled) "Отключить" else "Включить",
+                                tint = if (mod.enabled) Green else Muted
+                            )
+                        }
+                        IconButton(
+                            onClick = { pendingRemoval = mod },
+                            enabled = busyAction.isEmpty()
+                        ) {
+                            Icon(Icons.Default.Delete, contentDescription = "Удалить", tint = Muted)
+                        }
+                    }
+                }
+            }
+            item {
+                Spacer(Modifier.height(4.dp))
+                Text("MODRINTH", color = Green, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+            }
+            if (results.isEmpty()) {
+                item {
+                    Text("Выполни поиск, чтобы увидеть моды для выбранной версии и загрузчика.", color = Muted, fontSize = 12.sp)
+                }
+            }
+            items(results, key = { "project:${it.projectId}" }) { project ->
+                Surface(color = Panel, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(12.dp)) {
+                        Text(project.title, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                        Text("Автор: ${project.author} · загрузок: ${project.downloads}", color = Muted, fontSize = 10.sp)
+                        if (project.description.isNotBlank()) {
+                            Spacer(Modifier.height(4.dp))
+                            Text(project.description, color = Muted, fontSize = 11.sp)
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        Button(
+                            onClick = {
+                                scope.launch {
+                                    busyAction = project.projectId
+                                    status = "Загружаем ${project.title}…"
+                                    try {
+                                        val result = withContext(Dispatchers.IO) {
+                                            ModrinthApi.downloadAndInstall(project, gameDirectory, version, loader)
+                                        }
+                                        refreshInstalled()
+                                        status = "Установлен ${result.file.name}; SHA-512 проверен."
+                                    } catch (error: Exception) {
+                                        status = "Не удалось скачать мод: ${error.message ?: error.javaClass.simpleName}"
+                                    } finally {
+                                        busyAction = ""
+                                    }
+                                }
+                            },
+                            enabled = busyAction.isEmpty(),
+                            colors = ButtonDefaults.buttonColors(containerColor = Green, contentColor = Night),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            if (busyAction == project.projectId) {
+                                CircularProgressIndicator(modifier = Modifier.size(16.dp), color = Night, strokeWidth = 2.dp)
+                                Spacer(Modifier.width(8.dp))
+                            } else {
+                                Icon(Icons.Default.Download, contentDescription = null)
+                                Spacer(Modifier.width(8.dp))
+                            }
+                            Text("СКАЧАТЬ .JAR")
+                        }
+                    }
+                }
+            }
+            item {
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    "Важно: менеджер сохраняет и проверяет JAR, но Fabric/Forge/NeoForge/Quilt и запуск модов ещё не подключены. Пока это подготовка папок, а не работающие в игре моды.",
+                    color = Muted,
+                    fontSize = 10.sp
+                )
+            }
+        }
+    }
+
+    if (pendingRemoval != null) {
+        AlertDialog(
+            onDismissRequest = { pendingRemoval = null },
+            title = { Text("Удалить мод?") },
+            text = { Text("Файл ${pendingRemoval?.file?.name} будет удалён из папки этого профиля.") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val target = pendingRemoval
+                        pendingRemoval = null
+                        if (target != null) {
+                            scope.launch {
+                                busyAction = "remove"
+                                try {
+                                    withContext(Dispatchers.IO) { ModsStore.remove(target) }
+                                    refreshInstalled()
+                                    status = "Мод удалён."
+                                } catch (error: Exception) {
+                                    status = "Не удалось удалить мод: ${error.message}"
+                                } finally {
+                                    busyAction = ""
+                                }
+                            }
+                        }
+                    }
+                ) { Text("Удалить", color = Green) }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingRemoval = null }) { Text("Отмена") }
+            }
+        )
+    }
+}
+
+private fun formatModSize(sizeBytes: Long): String {
+    return if (sizeBytes >= 1024L * 1024L) {
+        String.format(java.util.Locale.ROOT, "%.1f МБ", sizeBytes / (1024.0 * 1024.0))
+    } else {
+        String.format(java.util.Locale.ROOT, "%.0f КБ", sizeBytes / 1024.0)
     }
 }
 
@@ -576,5 +884,5 @@ private fun SettingsPage(onOpenGraphics: () -> Unit) {
         Spacer(Modifier.width(8.dp))
         Text("ПРОВЕРИТЬ OPENGL ES", fontWeight = FontWeight.Bold)
     }
-    FeatureCard(Icons.Default.Info, "О приложении", "NEXOR LAUNCHER · Alpha 0.5.1")
+    FeatureCard(Icons.Default.Info, "О приложении", "NEXOR LAUNCHER · Alpha 0.6.0")
 }
