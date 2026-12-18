@@ -14,10 +14,14 @@ JSON is kept intact; a separate effective JSON is written for diagnostics.
 Library OS/architecture/feature rules are evaluated for Linux ARM64. A diagnostic launch-plan builder now prepares the classpath, resolves modern and legacy JVM/game arguments, fills logging-path and version-type placeholders, and reports unresolved placeholders. It distinguishes missing libraries from libraries correctly excluded by platform rules. Preflight also checks the logging configuration, asset index and indexed object files before considering metadata complete. The app exposes this check on the home page; it does not execute the plan.
 
 Legacy virtual-asset and `map_to_resources` aliases are prepared from the
-asset index. The installer indexes object hashes first to avoid repeatedly
-scanning the full index. Asset aliases use hard links when supported and fall
-back to file copies. Downloads remain in app-private storage and are checked
-against official SHA-1 metadata where provided.
+asset index. Pre-1.6 Alpha/Beta-era metadata often names the shared index
+`pre-1.6`, but legacy clients expect those aliases at
+`assets/virtual/legacy`; NEXOR now writes them to that canonical directory
+and resolves the old `${game_assets}` argument to the same location. The
+installer indexes object hashes first to avoid repeatedly scanning the full
+index. Asset aliases use hard links when supported and fall back to file
+copies. Downloads remain in app-private storage and are checked against
+official SHA-1 metadata where provided.
 
 Four Android ARM64 OpenJDK runtimes can now be installed on demand:
 
