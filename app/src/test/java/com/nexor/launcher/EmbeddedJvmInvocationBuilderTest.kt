@@ -23,6 +23,7 @@ class EmbeddedJvmInvocationBuilderTest {
         val library = File(game, "library.jar").apply { writeText("test") }
         return MinecraftLaunchConfiguration(
             javaHome = temporaryFolder.newFolder("java-$fixtureId"),
+            windowingBackend = MinecraftWindowingBackend.GLFW,
             workingDirectory = game,
             nativeLibraryDirectory = temporaryFolder.newFolder("native-$fixtureId"),
             mainClass = "net.minecraft.client.main.Main",
