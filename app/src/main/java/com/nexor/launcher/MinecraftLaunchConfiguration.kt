@@ -79,7 +79,19 @@ internal object MinecraftLaunchConfigurationBuilder {
             plan.windowingBackend,
             nativeDirectory
         )
-        AndroidMinecraftBackendRegistry.requireReady(backendReport)
+        require(plan.windowingBackend != MinecraftWindowingBackend.UNKNOWN) {
+            "Не удалось определить графический backend Minecraft"
+        }
+        check(backendReport.missingLibraries.isEmpty()) {
+            "Набор нативных библиотек неполный: ${backendReport.missingLibraries.joinToString()}"
+        }
+        check(backendReport.invalidLibraries.isEmpty()) {
+            "Найден неверный ARM64 ELF: ${backendReport.invalidLibraries.joinToString()}"
+        }
+        // This step only assembles a validated JVM configuration. It does NOT
+        // certify that Android can display or control the game. The execution
+        // path remains separately blocked by MinecraftLaunchBackend.prepare()
+        // until an actual Android window/input/audio adapter is registered.
 
         val classpath = plan.classpath.map { it.canonicalFile }.distinctBy { it.path }
         check(classpath.isNotEmpty() && classpath.all { it.isFile }) {
