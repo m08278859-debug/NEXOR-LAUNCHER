@@ -224,8 +224,9 @@ class MinecraftInstaller {
         val extension = coordinateAndExtension.getOrNull(1)
             ?.takeIf { it.isNotBlank() } ?: "jar"
         if (!extension.matches(Regex("[A-Za-z0-9]{1,10}"))) return null
+        if (listOf(group, artifact, version).any { it.isBlank() }) return null
         if (listOf(group, artifact, version, classifierValue).any {
-                it.isBlank() || it.contains("..") || it.contains('/') || it.contains('\\')
+                it.contains("..") || it.contains('/') || it.contains('\\')
             }) return null
 
         val groupPath = group.replace('.', '/')
