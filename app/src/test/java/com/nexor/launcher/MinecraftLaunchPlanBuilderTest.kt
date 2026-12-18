@@ -66,8 +66,8 @@ class MinecraftLaunchPlanBuilderTest {
                 "rules":[{"action":"allow","os":{"name":"linux","arch":"(aarch64|arm64)"}}]
               }],
               "arguments":{
-                "jvm":["-Xmx2G","-Dclasspath=${classpath}"],
-                "game":["--username","${auth_player_name}","--version","${version_name}","--gameDir","${game_directory}"]
+                "jvm":["-Xmx2G","-Dclasspath=${'$'}{classpath}"],
+                "game":["--username","${'$'}{auth_player_name}","--version","${'$'}{version_name}","--gameDir","${'$'}{game_directory}"]
               }
             }
             """.trimIndent()
@@ -105,7 +105,7 @@ class MinecraftLaunchPlanBuilderTest {
               "mainClass":"net.minecraft.client.main.Main",
               "arguments":{
                 "jvm":["-Xmx2G"],
-                "game":["--token","${auth_access_token}"]
+                "game":["--token","${'$'}{auth_access_token}"]
               }
             }
             """.trimIndent()
@@ -120,7 +120,7 @@ class MinecraftLaunchPlanBuilderTest {
 
         assertTrue(plan.unresolvedPlaceholders.contains("auth_access_token"))
         assertFalse(plan.isMetadataComplete)
-        assertTrue(plan.gameArguments.contains("${auth_access_token}"))
+        assertTrue(plan.gameArguments.contains("${'$'}{auth_access_token}"))
     }
 
     @Test
@@ -165,7 +165,7 @@ class MinecraftLaunchPlanBuilderTest {
             """
             {
               "mainClass":"net.minecraft.client.main.Main",
-              "minecraftArguments":"--username \"Nexor Tester\" --version ${version_name}"
+              "minecraftArguments":"--username \"Nexor Tester\" --version ${'$'}{version_name}"
             }
             """.trimIndent()
         )
