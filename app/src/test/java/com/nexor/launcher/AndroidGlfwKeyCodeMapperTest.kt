@@ -44,10 +44,63 @@ class AndroidGlfwKeyCodeMapperTest {
         )
 
         adapter.onTouch(AndroidGameInputAdapter.ACTION_DOWN, 10f, 20f, 4)
-        adapter.onTouch(AndroidGameInputAdapter.ACTION_MOVE, 15f, 26f, 4)
-        adapter.onTouch(AndroidGameInputAdapter.ACTION_UP, 15f, 26f, 4)
+        adapter.onTouch(AndroidGameInputAdapter.ACTION_MOVE, 25f, 33f, 4)
+        adapter.onTouch(AndroidGameInputAdapter.ACTION_UP, 25f, 33f, 4)
 
-        assertEquals(listOf(5f to 6f), deltas)
+        assertEquals(listOf(15f to 13f), deltas)
         assertEquals(emptyList<Int>(), clicks)
+    }
+
+    @Test
+    fun shortTapProducesOneGlfwMouseClick() {
+        val clicks = mutableListOf<Pair<Int, Int>>()
+        val positions = mutableListOf<Pair<Float, Float>>()
+        val adapter = AndroidGameInputAdapter(
+            keySink = { _, _ -> },
+            touchSink = { _, _, _, _ -> },
+            mouseMoveSink = { _, _ -> },
+            mouseButtonSink = { button, action, x, y ->
+                clicks += button to action
+                positions += x to y
+            },
+            scrollSink = { _, _ -> }
+        )
+
+        adapter.onTouch(AndroidGameInputAdapter.ACTION_DOWN, 40f, 50f, 7)
+        adapter.onTouch(AndroidGameInputAdapter.ACTION_UP, 42f, 51f, 7)
+
+        assertEquals(
+            listOf(
+                AndroidGameInputAdapter.MOUSE_BUTTON_LEFT to AndroidGameInputAdapter.MOUSE_ACTION_PRESS,
+                AndroidGameInputAdapter.MOUSE_BUTTON_LEFT to AndroidGameInputAdapter.MOUSE_ACTION_RELEASE
+            ),
+            clicks
+        )
+        assertEquals(listOf(42f to 51f, 42f to 51f), positions)
+    }
+
+    @Test
+    fun cancelDoesNotCreateClickOrLeavePointerCaptured() {
+        val clicks = mutableListOf<Int>()
+        val adapter = AndroidGameInputAdapter(
+            keySink = { _, _ -> },
+            touchSink = { _, _, _, _ -> },
+            mouseMoveSink = { _, _ -> },
+            mouseButtonSink = { _, action, _, _ -> clicks += action },
+            scrollSink = { _, _ -> }
+        )
+
+        adapter.onTouch(AndroidGameInputAdapter.ACTION_DOWN, 1f, 2f, 1)
+        adapter.onTouch(AndroidGameInputAdapter.ACTION_CANCEL, 0f, 0f, -1)
+        adapter.onTouch(AndroidGameInputAdapter.ACTION_DOWN, 3f, 4f, 2)
+        adapter.onTouch(AndroidGameInputAdapter.ACTION_UP, 3f, 4f, 2)
+
+        assertEquals(
+            listOf(
+                AndroidGameInputAdapter.MOUSE_ACTION_PRESS,
+                AndroidGameInputAdapter.MOUSE_ACTION_RELEASE
+            ),
+            clicks
+        )
     }
 }
