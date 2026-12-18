@@ -21,16 +21,16 @@ against official SHA-1 metadata where provided.
 
 Four Android ARM64 OpenJDK runtimes can now be installed on demand:
 
-- **Java 8** — Android ARM64 runtime for old releases whose metadata has no
-  `javaVersion` field and for versions requesting Java 8. The archive is
-  pinned by SHA-256 and checked before extraction.
+- **Java 8** — standalone ARM64 OpenJDK runtime built from upstream jdk8u.
+  It is pinned by SHA-256 and checked before extraction. Its legacy HotSpot
+  layout (`lib/aarch64/server`) is supported by the runtime and JNI path resolver.
 - **Java 17** — repackaged from the unmodified Termux OpenJDK 17 package,
   together with its required Android shared libraries. The archive is checked
   against a pinned SHA-256 before extraction.
 - **Java 21** — a headless Android ARM64 runtime built from upstream OpenJDK
   21u with Android-specific patches. Its archive is also SHA-256 checked.
-- **Java 25** — Android ARM64 runtime for Minecraft releases whose metadata
-  requests Java 25, including 26.1. The archive is pinned by SHA-256.
+- **Java 25** — standalone ARM64 OpenJDK runtime built from upstream jdk25u.
+  It is pinned by SHA-256 and checked before extraction.
 
 The JNI diagnostics validate the Android-native HotSpot library with `dlopen`
 and check that `JNI_CreateJavaVM` is exported. The new embedded-JVM invocation
