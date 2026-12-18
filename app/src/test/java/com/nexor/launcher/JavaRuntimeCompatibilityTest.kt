@@ -44,6 +44,6 @@ class JavaRuntimeCompatibilityTest {
     @Test
     fun exposesOnlyRuntimesWithPinnedArm64Archives() {
         assertEquals(listOf(8, 17, 21, 25), JavaRuntimeManager.supportedMajors())
-        assertTrue(JavaRuntimeManager.runtimeMajorFor(16) in JavaRuntimeManager.supportedMajors())
+        assertEquals(17, JavaRuntimeManager.runtimeMajorFor(16))
     }
 }
