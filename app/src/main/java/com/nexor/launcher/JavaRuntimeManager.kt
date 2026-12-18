@@ -58,8 +58,12 @@ object JavaRuntimeManager {
     private fun spec(major: Int): RuntimeSpec =
         SPECS[major] ?: throw IllegalArgumentException("Java $major пока не поддерживается")
 
-    private fun versionMatches(releaseText: String, major: Int): Boolean =
-        Regex("JAVA_VERSION=\\"?" + major + "\\.").containsMatchIn(releaseText)
+    private fun versionMatches(releaseText: String, major: Int): Boolean {
+        val versionLine = releaseText.lineSequence()
+            .firstOrNull { it.startsWith("JAVA_VERSION=") } ?: return false
+        val version = versionLine.substringAfter("=").trim().trim('"')
+        return version.startsWith(major.toString() + ".")
+    }
 
     fun supportedMajors(): List<Int> = SPECS.keys.sorted()
 
