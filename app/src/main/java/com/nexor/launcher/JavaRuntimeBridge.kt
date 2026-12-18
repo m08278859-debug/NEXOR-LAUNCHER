@@ -39,7 +39,7 @@ internal object JavaRuntimeBridge {
     external fun pushTouchEvent(action: Int, x: Float, y: Float, pointerId: Int)
     external fun pushKeyEvent(keyCode: Int, action: Int)
 
-    external fun pushMouseMotionEvent(deltaX: Float, deltaY: Float)
+    external fun pushMouseMotionEvent(deltaX: Float, deltaY: Float, cursorX: Float, cursorY: Float)
     external fun pushMouseButtonEvent(button: Int, action: Int, x: Float, y: Float)
     external fun pushScrollEvent(horizontal: Float, vertical: Float)
 
