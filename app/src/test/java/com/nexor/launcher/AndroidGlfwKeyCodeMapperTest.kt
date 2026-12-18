@@ -35,10 +35,14 @@ class AndroidGlfwKeyCodeMapperTest {
     fun touchLookMovesPointerWithoutSynthesizingMouseClick() {
         val clicks = mutableListOf<Int>()
         val deltas = mutableListOf<Pair<Float, Float>>()
+        val cursorPositions = mutableListOf<Pair<Float, Float>>()
         val adapter = AndroidGameInputAdapter(
             keySink = { _, _ -> },
             touchSink = { _, _, _, _ -> },
-            mouseMoveSink = { dx, dy, _, _ -> deltas += dx to dy },
+            mouseMoveSink = { dx, dy, x, y ->
+                deltas += dx to dy
+                cursorPositions += x to y
+            },
             mouseButtonSink = { _, action, _, _ -> clicks += action },
             scrollSink = { _, _ -> }
         )
@@ -49,6 +53,7 @@ class AndroidGlfwKeyCodeMapperTest {
         adapter.onTouch(AndroidGameInputAdapter.ACTION_UP, 19f, 29f, 4)
 
         assertEquals(listOf(4f to 4f, 5f to 5f), deltas)
+        assertEquals(listOf(14f to 24f, 19f to 29f), cursorPositions)
         assertEquals(emptyList<Int>(), clicks)
     }
 
