@@ -1,8 +1,6 @@
 package com.nexor.launcher
 
 import android.os.Bundle
-import android.content.Intent
-import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -43,6 +41,18 @@ private val Muted = Color(0xFF9BAAA3)
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // One-time migration: remove credentials saved by the previous optional
+        // Microsoft sign-in implementation. The launcher now uses local profiles.
+        getSharedPreferences("nexor_launcher", MODE_PRIVATE)
+            .edit().remove("microsoft_client_id").apply()
+        getSharedPreferences("nexor_secure_account", MODE_PRIVATE)
+            .edit().remove("encrypted_account_session").apply()
+        runCatching {
+            java.security.KeyStore.getInstance("AndroidKeyStore").apply {
+                load(null)
+                deleteEntry("nexor.minecraft.account.aes.v1")
+            }
+        }
         setContent { NexorApp() }
     }
 }
@@ -66,16 +76,6 @@ private fun NexorApp() {
     var planStatus by remember { mutableStateOf("План запуска ещё не проверялся") }
 
     val context = LocalContext.current
-    context.getSharedPreferences("nexor_launcher", 0)
-        .edit().remove("microsoft_client_id").apply()
-    context.getSharedPreferences("nexor_secure_account", 0)
-        .edit().remove("encrypted_account_session").apply()
-    runCatching {
-        java.security.KeyStore.getInstance("AndroidKeyStore").apply {
-            load(null)
-            deleteEntry("nexor.minecraft.account.aes.v1")
-        }
-    }
     var playerName by remember {
         mutableStateOf(
             context.getSharedPreferences("nexor_launcher", 0)
