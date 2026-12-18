@@ -25,7 +25,7 @@ class MinecraftLaunchConfigurationBuilderTest {
         File(javaHome, "lib/server").mkdirs()
         File(javaHome, "lib/server/libjvm.so").writeText("test")
         val nativeDirectory = File(root, "native/android-arm64").apply { mkdirs() }
-        listOf("liblwjgl.so", "liblwjgl_opengl.so", "libglfw.so", "libopenal.so")
+        listOf("liblwjgl.so", "liblwjgl_opengl.so", "liblwjgl_glfw.so", "libglfw.so", "liblwjgl_openal.so", "libopenal.so", "liblwjgl_stb.so")
             .forEach { File(nativeDirectory, it).writeText("test") }
 
         val metadata = JSONObject(
@@ -76,7 +76,7 @@ class MinecraftLaunchConfigurationBuilderTest {
         File(javaHome, "lib/server").mkdirs()
         File(javaHome, "lib/server/libjvm.so").writeText("test")
         val nativeDirectory = File(root, "native/android-arm64").apply { mkdirs() }
-        listOf("liblwjgl.so", "liblwjgl_opengl.so", "libopenal.so")
+        listOf("liblwjgl.so", "liblwjgl_opengl.so", "liblwjgl_openal.so", "libopenal.so", "liblwjgl_stb.so")
             .forEach { File(nativeDirectory, it).writeText("test") }
         val metadata = JSONObject(
             """
@@ -113,7 +113,7 @@ class MinecraftLaunchConfigurationBuilderTest {
         File(javaHome, "lib/server").mkdirs()
         File(javaHome, "lib/server/libjvm.so").writeText("test")
         val nativeDirectory = File(root, "native/android-arm64").apply { mkdirs() }
-        listOf("liblwjgl.so", "liblwjgl_opengl.so", "libglfw.so", "libopenal.so")
+        listOf("liblwjgl.so", "liblwjgl_opengl.so", "liblwjgl_glfw.so", "libglfw.so", "liblwjgl_openal.so", "libopenal.so", "liblwjgl_stb.so")
             .forEach { File(nativeDirectory, it).writeText("test") }
         val metadata = JSONObject(
             """
