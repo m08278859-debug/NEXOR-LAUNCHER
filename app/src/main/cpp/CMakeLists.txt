@@ -26,7 +26,7 @@ FetchContent_Declare(
 )
 FetchContent_MakeAvailable(openal_soft)
 
-add_library(nexor_jvmbridge SHARED jvm_bridge.cpp android_egl_bridge.cpp)
+add_library(nexor_jvmbridge SHARED jvm_bridge.cpp android_egl_bridge.cpp android_openal_bridge.cpp)
 target_compile_features(nexor_jvmbridge PRIVATE cxx_std_17)
 
 find_library(log-lib log)
