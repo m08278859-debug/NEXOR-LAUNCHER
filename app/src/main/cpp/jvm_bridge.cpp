@@ -196,127 +196,53 @@ Java_com_nexor_launcher_JavaRuntimeBridge_pollInputEvent(
 
 extern "C"
 JNIEXPORT jstring JNICALL
-Java_com_nexor_launcher_JavaRuntimeBridge_probe(
+Java_com_nexor_launcher_JavaRuntimeBridge_validateRuntime(
         JNIEnv* env,
         jobject /* receiver */,
         jstring javaHomeValue,
-        jstring temporaryDirectoryValue,
         jstring dependencyDirectoryValue) {
     std::lock_guard<std::mutex> guard(gMutex);
 
     const std::string javaHome = fromJava(env, javaHomeValue);
-    const std::string temporaryDirectory = fromJava(env, temporaryDirectoryValue);
     const std::string dependencyDirectory = fromJava(env, dependencyDirectoryValue);
-    if (javaHome.empty() || temporaryDirectory.empty()) {
-        return makeResult(env, "ERROR: Java home or temporary directory is empty");
+    if (javaHome.empty()) {
+        return makeResult(env, "ERROR: Java home is empty");
+    }
+    if (gJavaVm != nullptr) {
+        return makeResult(env,
+                "ERROR: an embedded JVM is already running; runtime validation cannot change it");
+    }
+    if (gJvmLibrary != nullptr && gJavaHome != javaHome) {
+        return makeResult(env,
+                "ERROR: another HotSpot runtime was already loaded in this app process");
     }
 
-    JNIEnv* embeddedEnv = nullptr;
-    bool attachedHere = false;
-
-    if (gJavaVm != nullptr && gJavaHome != javaHome) {
-        return makeResult(env, "ERROR: another Java runtime is already active; restart NEXOR Launcher to switch Java versions");
-    }
-
-    if (gJavaVm == nullptr) {
+    if (gJvmLibrary == nullptr) {
         preloadRuntimeDependencies(dependencyDirectory);
 
         const std::string libraryPath = javaHome + "/lib/server/libjvm.so";
+        dlerror();
         gJvmLibrary = dlopen(libraryPath.c_str(), RTLD_NOW | RTLD_LOCAL);
         if (gJvmLibrary == nullptr) {
             const char* error = dlerror();
             return makeResult(env, std::string("ERROR: cannot load libjvm.so: ") +
                                       (error == nullptr ? "unknown linker error" : error));
         }
-
-        auto createVm = reinterpret_cast<CreateJavaVmFn>(
-                dlsym(gJvmLibrary, "JNI_CreateJavaVM"));
-        if (createVm == nullptr) {
-            const char* error = dlerror();
-            return makeResult(env, std::string("ERROR: JNI_CreateJavaVM not found: ") +
-                                      (error == nullptr ? "unknown symbol error" : error));
-        }
-
-        std::vector<std::string> optionStrings = {
-                "-Djava.home=" + javaHome,
-                "-Djava.io.tmpdir=" + temporaryDirectory,
-                "-Duser.home=" + temporaryDirectory,
-                "-Djava.awt.headless=true",
-                "-Djava.library.path=" + javaHome + "/lib:" + dependencyDirectory,
-                "-Dfile.encoding=UTF-8",
-                "-Duser.timezone=UTC",
-                "-XX:-UsePerfData",
-                "-XX:-UseContainerSupport"
-        };
-        std::vector<JavaVMOption> options(optionStrings.size());
-        for (size_t i = 0; i < optionStrings.size(); ++i) {
-            options[i].optionString = const_cast<char*>(optionStrings[i].c_str());
-            options[i].extraInfo = nullptr;
-        }
-
-        JavaVMInitArgs arguments{};
-        arguments.version = kEmbeddedJniVersion18;
-        arguments.nOptions = static_cast<jint>(options.size());
-        arguments.options = options.data();
-        arguments.ignoreUnrecognized = JNI_TRUE;
-
-        void* rawVmEnvironment = nullptr;
-        JavaVM* createdVm = nullptr;
-        const jint result = createVm(&createdVm, &rawVmEnvironment, &arguments);
-        if (result != JNI_OK || createdVm == nullptr || rawVmEnvironment == nullptr) {
-            LOGE("JNI_CreateJavaVM failed with code %d", result);
-            return makeResult(env, "ERROR: embedded OpenJDK failed to initialize (code " +
-                                      std::to_string(result) + ")");
-        }
-        gJavaVm = createdVm;
-        gJavaHome = javaHome;
-        embeddedEnv = static_cast<JNIEnv*>(rawVmEnvironment);
-        attachedHere = true;
-    } else {
-        const jint status = gJavaVm->GetEnv(
-                reinterpret_cast<void**>(&embeddedEnv), kEmbeddedJniVersion18);
-        if (status == JNI_EDETACHED) {
-            if (gJavaVm->AttachCurrentThread(&embeddedEnv, nullptr) != JNI_OK) {
-                return makeResult(env, "ERROR: could not attach thread to OpenJDK");
-            }
-            attachedHere = true;
-        } else if (status != JNI_OK || embeddedEnv == nullptr) {
-            return makeResult(env, "ERROR: embedded OpenJDK thread is unavailable");
-        }
     }
 
-    jclass systemClass = embeddedEnv->FindClass("java/lang/System");
-    if (systemClass == nullptr || embeddedEnv->ExceptionCheck()) {
-        embeddedEnv->ExceptionDescribe();
-        embeddedEnv->ExceptionClear();
-        if (attachedHere) gJavaVm->DetachCurrentThread();
-        return makeResult(env, "ERROR: OpenJDK could not load java.lang.System");
+    dlerror();
+    gCreateJavaVm = reinterpret_cast<CreateJavaVmFn>(
+            dlsym(gJvmLibrary, "JNI_CreateJavaVM"));
+    if (gCreateJavaVm == nullptr) {
+        const char* error = dlerror();
+        return makeResult(env, std::string("ERROR: JNI_CreateJavaVM not found: ") +
+                                  (error == nullptr ? "unknown symbol error" : error));
     }
 
-    jmethodID getProperty = embeddedEnv->GetStaticMethodID(
-            systemClass, "getProperty", "(Ljava/lang/String;)Ljava/lang/String;");
-    jstring key = embeddedEnv->NewStringUTF("java.version");
-    if (getProperty == nullptr || key == nullptr) {
-        if (embeddedEnv->ExceptionCheck()) embeddedEnv->ExceptionClear();
-        if (attachedHere) gJavaVm->DetachCurrentThread();
-        return makeResult(env, "ERROR: OpenJDK property API is unavailable");
-    }
-
-    auto value = static_cast<jstring>(
-            embeddedEnv->CallStaticObjectMethod(systemClass, getProperty, key));
-    if (embeddedEnv->ExceptionCheck() || value == nullptr) {
-        embeddedEnv->ExceptionDescribe();
-        embeddedEnv->ExceptionClear();
-        if (attachedHere) gJavaVm->DetachCurrentThread();
-        return makeResult(env, "ERROR: OpenJDK started but java.version could not be read");
-    }
-
-    const char* versionChars = embeddedEnv->GetStringUTFChars(value, nullptr);
-    const std::string version = versionChars == nullptr ? "unknown" : versionChars;
-    if (versionChars != nullptr) {
-        embeddedEnv->ReleaseStringUTFChars(value, versionChars);
-    }
-    if (attachedHere) gJavaVm->DetachCurrentThread();
-
-    return makeResult(env, "OK: OpenJDK " + version + " started");
+    // Only validate the Android-native HotSpot library here. Do not create the
+    // VM from a diagnostics button: the real game classpath and VM options must
+    // be supplied together exactly once, when an actual launch is implemented.
+    gJavaHome = javaHome;
+    return makeResult(env,
+            "OK: native HotSpot library validated; embedded JVM was not started");
 }
