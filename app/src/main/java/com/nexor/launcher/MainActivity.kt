@@ -8,9 +8,11 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -504,8 +506,17 @@ private fun VersionsPage(
     onRefresh: () -> Unit
 ) {
     var search by remember { mutableStateOf("") }
-    val filtered = remember(versions, search) {
-        versions.filter { it.id.contains(search, ignoreCase = true) || it.type.contains(search, ignoreCase = true) }
+    var selectedType by remember { mutableStateOf("all") }
+    var oldestFirst by remember { mutableStateOf(false) }
+    val typeFilters = listOf(
+        "all" to "Все",
+        "release" to "Релизы",
+        "snapshot" to "Снимки",
+        "old_beta" to "Бета",
+        "old_alpha" to "Альфа"
+    )
+    val filtered = remember(versions, search, selectedType, oldestFirst) {
+        MojangVersionCatalog.filterVersions(versions, search, selectedType, oldestFirst)
     }
     Column(Modifier.fillMaxSize()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -533,7 +544,35 @@ private fun VersionsPage(
                 cursorColor = Green
             )
         )
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(8.dp))
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(7.dp)
+        ) {
+            typeFilters.forEach { (type, label) ->
+                FilterChip(
+                    selected = selectedType == type,
+                    onClick = { selectedType = type },
+                    label = { Text(label, fontSize = 11.sp) }
+                )
+            }
+        }
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            TextButton(onClick = { oldestFirst = !oldestFirst }) {
+                Icon(
+                    if (oldestFirst) Icons.Default.ArrowUpward else Icons.Default.ArrowDownward,
+                    contentDescription = null
+                )
+                Spacer(Modifier.width(5.dp))
+                Text(if (oldestFirst) "Сначала старые" else "Сначала новые")
+            }
+            Spacer(Modifier.weight(1f))
+            Text("${filtered.size} версий", color = Muted, fontSize = 11.sp)
+        }
+        Spacer(Modifier.height(4.dp))
         Surface(color = Panel, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(12.dp)) {
                 Text(status, color = Muted, fontSize = 11.sp)
