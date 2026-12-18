@@ -41,9 +41,7 @@ internal object MinecraftLaunchPlanBuilder {
         metadata: JSONObject,
         gameDirectory: File,
         runtimeHome: File,
-        playerName: String? = null,
-        playerUuid: String? = null,
-        accessToken: String? = null,
+        playerName: String = OfflinePlayerProfile.DEFAULT_NAME,
         width: Int? = null,
         height: Int? = null,
         instanceDirectory: File = gameDirectory
@@ -85,12 +83,16 @@ internal object MinecraftLaunchPlanBuilder {
             "classpath_separator" to File.pathSeparator,
             "classpath" to ""
         )
-        playerName?.let { values["auth_player_name"] = it }
-        playerUuid?.let { values["auth_uuid"] = it }
-        accessToken?.let { values["auth_access_token"] = it }
-        if (!playerUuid.isNullOrBlank() && !accessToken.isNullOrBlank()) {
-            values["auth_session"] = "token:$accessToken:$playerUuid"
-        }
+        val offlineName = OfflinePlayerProfile.requireValidName(playerName)
+        val offlineUuid = OfflinePlayerProfile.uuidWithoutDashes(offlineName)
+        values["auth_player_name"] = offlineName
+        values["auth_uuid"] = offlineUuid
+        values["auth_access_token"] = "0"
+        values["auth_session"] = "token:0:$offlineUuid"
+        values["user_type"] = "legacy"
+        values["auth_xuid"] = ""
+        values["clientid"] = ""
+        values["user_properties"] = "{}"
         val loggingFile = metadata.optJSONObject("logging")?.optJSONObject("client")
             ?.optJSONObject("file")
         val loggingId = loggingFile?.optString("id")?.takeIf { it.isNotBlank() }
