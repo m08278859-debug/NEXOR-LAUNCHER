@@ -169,13 +169,21 @@ private fun NexorApp() {
                     )
                 }
                 val missing = plan.unresolvedPlaceholders.take(6).joinToString(", ")
+                val absentLibraries = plan.missingLibraries.take(4).joinToString(", ")
                 planStatus = buildString {
                     append("План собран: Java ${plan.javaMajor}, главный класс ${plan.mainClass}, ")
-                    append("classpath-файлов: ${plan.classpath.size}, пропущено библиотек: ${plan.skippedLibraries}. ")
+                    append("classpath-файлов: ${plan.classpath.size}, отсутствует библиотек: ${plan.missingLibraries.size}, ")
+                    append("отфильтровано библиотек: ${plan.skippedLibraries}. ")
+                    if (plan.missingLibraries.isNotEmpty()) {
+                        append("Не найдены: ")
+                        append(absentLibraries)
+                        if (plan.missingLibraries.size > 4) append(" и другие")
+                        append(". ")
+                    }
                     if (plan.unresolvedPlaceholders.isEmpty()) {
                         append("Незаполненных подстановок нет.")
                     } else {
-                        append("Не заполнены: ")
+                        append("Не заполнены параметры: ")
                         append(missing)
                         if (plan.unresolvedPlaceholders.size > 6) append(" и другие")
                         append(".")
