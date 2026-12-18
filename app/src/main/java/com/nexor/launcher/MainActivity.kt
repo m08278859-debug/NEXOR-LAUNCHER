@@ -510,10 +510,14 @@ private fun VersionsPage(
     var oldestFirst by remember { mutableStateOf(false) }
     val typeFilters = listOf(
         "all" to "Все",
+        "pre_classic" to "Pre-Classic",
+        "classic" to "Classic",
+        "indev" to "Indev",
+        "infdev" to "Infdev",
+        "alpha" to "Alpha",
+        "old_beta" to "Beta",
         "release" to "Релизы",
-        "snapshot" to "Снимки",
-        "old_beta" to "Бета",
-        "old_alpha" to "Альфа"
+        "snapshot" to "Снимки"
     )
     val filtered = remember(versions, search, selectedType, oldestFirst) {
         MojangVersionCatalog.filterVersions(versions, search, selectedType, oldestFirst)
@@ -621,7 +625,7 @@ private fun VersionsPage(
                             Spacer(Modifier.width(11.dp))
                             Column(Modifier.weight(1f)) {
                                 Text(version.id, fontWeight = FontWeight.SemiBold)
-                                Text(version.type, color = Muted, fontSize = 10.sp)
+                                Text(MojangVersionCatalog.eraLabel(version), color = Muted, fontSize = 10.sp)
                             }
                             if (version.id == selected) Icon(Icons.Default.Done, contentDescription = "Выбрано", tint = Green)
                         }
