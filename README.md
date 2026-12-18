@@ -2,7 +2,7 @@
 
 Independent Android launcher for Minecraft Java Edition.
 
-## Current status: Alpha 0.9.4 — automatic mod-loader profile installers and Android EGL host foundation
+## Current status: Alpha 0.9.5 — input bridge improvements and Android OpenAL output probe
 
 NEXOR does not use Microsoft sign-in, Microsoft Client IDs, Xbox authentication,
 or saved account tokens. The player chooses a local nickname. NEXOR derives the
@@ -48,12 +48,19 @@ relative mouse motion plus absolute cursor coordinates for menu/captured-cursor
 handling. Scroll-wheel data is also queued.
 
 **This diagnostics path is not a Minecraft renderer.** The Android EGL host
-and GLFW key translation, tap/swipe distinction and pointer coordinate
-queue are now present, but the build still does not include a compatible
-LWJGL 3 + Android GLFW native ABI, desktop-OpenGL feature compatibility, a
-GLFW event pump, or Android OpenAL integration. The JNI input queue is not
-yet consumed by Minecraft. The backend readiness gate therefore remains
-closed. Minecraft has not yet been demonstrated running in this app.
+and GLFW key translation, tap/swipe distinction, pointer coordinates and
+printable Unicode keyboard events are recorded in the JNI queue. A physical
+keyboard and scroll wheel are forwarded through the touch overlay.
+OpenAL Soft 1.25.2 is built for arm64 with the Android OpenSL ES backend; the
+graphics diagnostics page opens an output device, creates an ALC context,
+reports its information, then closes it. This tests the Android audio output
+stack but does not play Minecraft audio.
+
+The build still does not include a compatible LWJGL 3 + Android GLFW native
+ABI, desktop-OpenGL feature compatibility, a GLFW event pump, or the LWJGL
+OpenAL JNI binding. The JNI input queue is not yet consumed by Minecraft.
+The backend readiness gate therefore remains closed. Minecraft has not yet
+been demonstrated running in this app.
 
 A desktop OpenGL compatibility wrapper by itself is not enough for modern
 Minecraft: the selected game version's required GL feature level, window
@@ -103,9 +110,10 @@ hash checks are not a malware scan.
 - No fake access tokens or account sessions are generated.
 - The app does not claim that a Minecraft version is playable just because its
   files and launch arguments can be prepared.
-- The Android EGL surface/input host is a foundation only; the Minecraft game
-  backend remains unavailable until compatible GLFW, graphics and audio layers
-  are integrated and tested.
+- The Android EGL/input host and OpenAL Soft output probe are diagnostics
+  foundations only; Minecraft remains unavailable until compatible GLFW,
+  desktop-OpenGL support, LWJGL event delivery and LWJGL audio bindings are
+  integrated and tested.
 - Do not redistribute proprietary Minecraft assets. Downloaded game files stay
   in the user's private app storage.
 
