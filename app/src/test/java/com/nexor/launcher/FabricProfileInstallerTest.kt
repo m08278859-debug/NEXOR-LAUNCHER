@@ -17,7 +17,7 @@ class FabricProfileInstallerTest {
               "libraries":[{"name":"org.example:base-lib:1.0"}],
               "arguments":{
                 "jvm":["-Xmx2G"],
-                "game":["--version","${']
+                "game":["--version","\${version_name}"]
               },
               "downloads":{"client":{"url":"https://example.invalid/client.jar"}},
               "assetIndex":{"id":"1.20"}
