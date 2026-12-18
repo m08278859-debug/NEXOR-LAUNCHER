@@ -16,7 +16,8 @@ internal object VersionMetadataResolver {
         selectedMetadata: JSONObject,
         gameDirectory: File
     ): JSONObject {
-        val catalog by lazy { Unit }
+        val parentId = selectedMetadata.optString("inheritsFrom")
+        if (parentId.isBlank()) return JSONObject(selectedMetadata.toString())
         val versions = MojangVersionCatalog.load().associateBy { it.id }
         val visited = linkedSetOf<String>()
         return resolveRecursive(
@@ -47,6 +48,7 @@ internal object VersionMetadataResolver {
         }
         val parentVersion = versions[parentId]
             ?: throw IllegalStateException("Inherited Minecraft version $parentId is missing from Mojang manifest")
+        require(parentVersion.url.startsWith("https://")) { "Inherited metadata must use HTTPS" }
 
         val parentDirectory = File(File(gameDirectory, "versions"), parentId)
         check(parentDirectory.mkdirs() || parentDirectory.isDirectory) {
