@@ -61,10 +61,18 @@ launcher APK.
 The launcher uses only the separately distributed OpenJDK runtime archive.
 It does not include Pocketforge application code or PojavLauncher code.
 
-The HostCraft JRE archives are standalone OpenJDK distributions. Their
-published Android-port patch provenance is documented in the publisher's
-repository. NEXOR does not include the HostCraft or PojavLauncher application,
-launcher libraries, or launcher code.
+The HostCraft JRE archives are standalone OpenJDK distributions, not
+Minecraft launcher packages. Their published Android-port patch provenance is:
+
+- Java 8 Android patch set: the publisher documents a PojavLauncherTeam
+  Android OpenJDK build lineage.
+- Java 25 Android patch: the publisher documents its origin in the
+  FCL-Team/Android-OpenJDK-Build project.
+
+NEXOR downloads only the standalone OpenJDK runtime image. It does not include,
+link, invoke, or depend on the PojavLauncher application, launcher libraries,
+or launcher source code. The upstream patch history is disclosed here rather
+than presented as NEXOR-authored Android porting work.
 
 ## Apache Commons Compress and XZ for Java
 
