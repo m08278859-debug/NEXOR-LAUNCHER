@@ -48,8 +48,7 @@ implemented in JNI, but it has not been validated on a real Android device and
 is not exposed as a Play action. The EGL diagnostics page still renders only a
 test triangle. The Android surface and input queue are not connected to the
 Minecraft LWJGL/GLFW interfaces, and the required Android GLFW, OpenAL and
-desktop-OpenGL compatibility backend is not installed. Microsoft/Xbox/Minecraft
-authentication is also not implemented. Only one HotSpot VM can be active in
+desktop-OpenGL compatibility backend is not installed. Only one HotSpot VM can be active in
 the app process; switching Java 17/21 after VM creation requires restarting
 the app. These missing pieces prevent an honest claim of Minecraft launch.
 
@@ -111,10 +110,8 @@ validation and hash verification do not constitute a malware scan.
    the window, rendering, input, audio and native library lifecycle.
 2. Connect the complete launch plan to HotSpot at VM creation with the exact
    classpath, JVM/game arguments, working directory and native paths.
-3. Add Microsoft/Xbox/Minecraft sign-in without collecting or storing account
-   passwords.
-4. Validate vanilla and Fabric profiles on physical ARM64 devices.
-5. Add Forge, NeoForge and Quilt installers after Fabric and vanilla launch
+3. Validate offline vanilla and Fabric profiles on physical ARM64 devices.
+4. Add Forge, NeoForge and Quilt installers after Fabric and vanilla launch
    work end-to-end.
 
 ## Design rules
