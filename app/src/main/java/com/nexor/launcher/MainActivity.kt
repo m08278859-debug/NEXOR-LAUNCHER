@@ -457,7 +457,7 @@ private fun HomePage(
                 }
             }
             Text(planStatus, color = Muted, fontSize = 11.sp)
-            Text("Эта проверка не запускает Minecraft: Android-графический адаптер ещё не подключён.", color = Muted, fontSize = 10.sp)
+            Text("Это только проверка файлов. Для реального запуска нужны действительный сеанс Minecraft и Android-графический адаптер.", color = Muted, fontSize = 10.sp)
         }
     }
     Spacer(Modifier.height(18.dp))
@@ -677,7 +677,7 @@ private fun ModsPage(version: String, gameDirectory: File, playerName: String) {
                         append("Незаполненные параметры: ${plan.unresolvedPlaceholders.joinToString(", ")}. ")
                     }
                     if (launchConfigurationCheck.isSuccess) {
-                        append("JVM-конфигурация проверена. Игровой движок Android ещё не подключён.")
+                        append("JVM-конфигурация проверена. Для запуска также нужен действительный сеанс Minecraft и Android-графический адаптер.")
                     } else {
                         append("Запуск пока заблокирован: ")
                         append(launchConfigurationCheck.exceptionOrNull()?.message ?: "Android backend не готов")
@@ -976,7 +976,7 @@ private fun ModsPage(version: String, gameDirectory: File, playerName: String) {
             item {
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    "Важно: менеджер сохраняет и проверяет JAR, но Fabric-профиль теперь можно установить и проверить. Сам запуск Minecraft всё ещё заблокирован отсутствующим Android-графическим адаптером.",
+                    "Важно: менеджер сохраняет и проверяет JAR, но Fabric-профиль теперь можно установить и проверить. Для запуска игры нужны действительный сеанс Minecraft и Android-графический адаптер.",
                     color = Muted,
                     fontSize = 10.sp
                 )
@@ -1060,7 +1060,7 @@ private fun SettingsPage(
         shape = RoundedCornerShape(12.dp)
     ) { Text("СОХРАНИТЬ НИК", fontWeight = FontWeight.Bold) }
     Text(
-        "Используется только локальный профиль. Microsoft, Xbox, почта и пароль не нужны. Серверы с обязательной проверкой лицензии не поддерживаются.",
+        "Ник хранится локально и не требует входа в NEXOR. Он не заменяет действительный сеанс Minecraft: лаунчер не создаёт и не подделывает токены доступа. Без официальной авторизации клиент не запустится.",
         color = Muted, fontSize = 11.sp
     )
     Spacer(Modifier.height(18.dp))
