@@ -51,7 +51,6 @@ internal class AndroidGameInputAdapter(
                     primaryPointerId = pointerId
                     lastMouseX = x
                     lastMouseY = y
-                    mouseButtonSink(MOUSE_BUTTON_LEFT, KEY_ACTION_DOWN, x, y)
                 }
             }
             ACTION_MOVE -> {
@@ -65,7 +64,6 @@ internal class AndroidGameInputAdapter(
             }
             ACTION_UP, ACTION_POINTER_UP, ACTION_CANCEL -> {
                 if (primaryPointerId == pointerId || action == ACTION_CANCEL) {
-                    mouseButtonSink(MOUSE_BUTTON_LEFT, KEY_ACTION_UP, x, y)
                     primaryPointerId = null
                 }
             }
@@ -83,9 +81,6 @@ internal class AndroidGameInputAdapter(
             keySink(AndroidGlfwKeyCodeMapper.fromAndroid(it), KEY_ACTION_UP)
         }
         pressedKeys.clear()
-        if (primaryPointerId != null) {
-            mouseButtonSink(MOUSE_BUTTON_LEFT, KEY_ACTION_UP, lastMouseX, lastMouseY)
-        }
         primaryPointerId = null
     }
 
