@@ -87,12 +87,8 @@ internal object MinecraftLaunchPlanBuilder {
         val offlineUuid = OfflinePlayerProfile.uuidWithoutDashes(offlineName)
         values["auth_player_name"] = offlineName
         values["auth_uuid"] = offlineUuid
-        values["auth_access_token"] = "0"
-        values["auth_session"] = "token:0:$offlineUuid"
-        values["user_type"] = "legacy"
-        values["auth_xuid"] = ""
-        values["clientid"] = ""
-        values["user_properties"] = "{}"
+        // A local nickname is not an authenticated Minecraft session.
+        // Leave token/session placeholders unresolved; never fabricate credentials.
         val loggingFile = metadata.optJSONObject("logging")?.optJSONObject("client")
             ?.optJSONObject("file")
         val loggingId = loggingFile?.optString("id")?.takeIf { it.isNotBlank() }
