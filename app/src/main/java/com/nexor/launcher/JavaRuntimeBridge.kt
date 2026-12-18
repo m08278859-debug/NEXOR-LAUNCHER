@@ -42,6 +42,7 @@ internal object JavaRuntimeBridge {
     external fun pushMouseMotionEvent(deltaX: Float, deltaY: Float, cursorX: Float, cursorY: Float)
     external fun pushMouseButtonEvent(button: Int, action: Int, x: Float, y: Float)
     external fun pushScrollEvent(horizontal: Float, vertical: Float)
+    external fun pushCharacterEvent(codePoint: Int)
 
     /** Returns and removes the oldest queued event, or null when empty. */
     external fun pollInputEvent(): String?
