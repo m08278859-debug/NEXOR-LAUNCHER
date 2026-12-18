@@ -62,6 +62,7 @@ object MojangVersionCatalog {
         "release" -> version.type == "release"
         "snapshot" -> version.type == "snapshot"
         "old_beta" -> version.type == "old_beta"
+        "old_alpha" -> version.type == "old_alpha"
         "pre_classic" -> version.id.startsWith("rd-", ignoreCase = true)
         "classic" -> version.id.startsWith("c0.", ignoreCase = true)
         "indev" -> version.id.startsWith("in-", ignoreCase = true)
