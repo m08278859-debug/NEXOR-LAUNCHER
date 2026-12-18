@@ -5,10 +5,9 @@ import java.io.File
 /**
  * Explicit capability report for each Minecraft windowing generation.
  *
- * The registry intentionally reports adapters as unavailable until NEXOR
- * ships and tests its own Android-native implementation. Merely copying
- * desktop LWJGL jars or finding a .so file is not proof that an Android
- * surface, input and audio adapter is usable.
+ * NEXOR now has a reusable Android EGL render-thread host and Android-to-GLFW
+ * key translation. The registry still blocks Minecraft until the GLFW native
+ * ABI, desktop-GL compatibility and Android audio path are implemented and tested.
  */
 internal data class AndroidBackendReport(
     val backend: MinecraftWindowingBackend,
@@ -66,8 +65,8 @@ internal object AndroidMinecraftBackendRegistry {
             }.exceptionOrNull()?.let { "$name: ${it.message ?: "неверный ELF"}" }
         }
 
-        // There is currently no registered Android window/input/audio adapter.
-        // Keep this false until the matching implementation is shipped and tested.
+        // The EGL host is only one platform layer, not a complete LWJGL backend.
+        // Keep this false until GLFW, the required GL API and audio are wired and tested.
         val implemented = false
         val message = when {
             backend == MinecraftWindowingBackend.UNKNOWN ->
@@ -75,7 +74,7 @@ internal object AndroidMinecraftBackendRegistry {
             backend == MinecraftWindowingBackend.LEGACY_LWJGL2 ->
                 "Android-адаптер LWJGL 2 (окно, OpenGL, ввод и звук) ещё не реализован."
             backend == MinecraftWindowingBackend.GLFW ->
-                "Android-адаптер LWJGL 3 + GLFW (окно, OpenGL, ввод и звук) ещё не подключён."
+                "Android EGL host и преобразование клавиш готовы; GLFW ABI, OpenGL compatibility и OpenAL для LWJGL 3 ещё не подключены."
             backend == MinecraftWindowingBackend.SDL3 ->
                 "SDL3 Android glue, Vulkan/OpenGL, ввод и звук ещё не интегрированы."
             else -> "Android-графический backend недоступен."
