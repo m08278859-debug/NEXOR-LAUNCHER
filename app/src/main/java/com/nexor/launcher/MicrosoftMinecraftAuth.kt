@@ -141,9 +141,20 @@ internal class MicrosoftMinecraftAuth(context: Context) {
             val session = exchangeForMinecraftSession(newMicrosoftAccessToken, newRefreshToken)
             vault.save(session)
             session
-        } catch (_: Exception) {
-            vault.clear()
-            null
+        } catch (error: Exception) {
+            val reason = error.message.orEmpty().lowercase()
+            if (
+                reason.contains("invalid_grant") ||
+                reason.contains("interaction_required") ||
+                reason.contains("invalid_client") ||
+                reason.contains("aadsts700082")
+            ) {
+                vault.clear()
+                null
+            } else {
+                // Keep encrypted credentials after transient network/service failures.
+                saved
+            }
         }
     }
 
