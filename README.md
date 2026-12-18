@@ -66,10 +66,9 @@ rejects unresolved arguments or missing Android native libraries. The
 `EmbeddedJvmInvocationBuilder` converts command-line classpath options to the
 JNI-compatible `-Djava.class.path` option, and the JNI bridge now has a guarded
 `JNI_CreateJavaVM` + `main(String[])` invocation path. Unit tests cover
-classpath conversion, argument order, Fabric metadata, missing GLFW and
-unresolved account placeholders. The invocation path is not yet device-tested
-and cannot launch the game until the Android graphics/audio backend and account
-authentication are complete.
+classpath conversion, argument order, offline-profile argument expansion, Fabric
+metadata, missing GLFW and unresolved unknown placeholders. The invocation path is not yet device-tested
+and cannot launch the game until the Android graphics/audio backend is complete.
 
 ## Mod manager (Alpha 0.9.0)
 
@@ -99,10 +98,10 @@ is isolated at `profiles/<minecraft>/fabric`, including its own `mods` folder.
 A preflight action builds the Fabric launch plan against this instance.
 
 This still does **not** execute Minecraft. Android-compatible LWJGL/GLFW,
-OpenGL compatibility, native library loading/extraction, JVM creation with the
-final classpath/options, and Microsoft/Xbox/Minecraft authentication are not
-connected. Forge, NeoForge and Quilt profile installers are also not connected.
+OpenGL compatibility, native library loading/extraction, and JVM creation with the
+final classpath/options are not connected. Forge, NeoForge and Quilt profile installers are also not connected.
 The new Fabric action installs and checks a profile; it does not start the game.
+The player identity is local-only: a chosen nickname maps to a deterministic offline UUID. No Microsoft/Xbox account, email, password, or cloud sign-in is used. Single-player and offline-mode servers are the target; servers requiring authenticated online-mode accounts are not supported.
 Mod JARs are executable code; only import mods from sources you trust. Archive
 validation and hash verification do not constitute a malware scan.
 
