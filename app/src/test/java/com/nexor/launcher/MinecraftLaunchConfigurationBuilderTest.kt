@@ -10,6 +10,22 @@ import org.junit.rules.TemporaryFolder
 import java.io.File
 
 class MinecraftLaunchConfigurationBuilderTest {
+    private fun writeArm64Library(file: File) {
+        file.parentFile?.mkdirs()
+        val header = ByteArray(64)
+        header[0] = 0x7f
+        header[1] = 'E'.code.toByte()
+        header[2] = 'L'.code.toByte()
+        header[3] = 'F'.code.toByte()
+        header[4] = 2
+        header[5] = 1
+        header[6] = 1
+        header[16] = 3
+        header[18] = 0xB7.toByte()
+        header[19] = 0
+        file.writeBytes(header)
+    }
+
     @get:Rule
     val temporaryFolder = TemporaryFolder()
 
@@ -23,10 +39,10 @@ class MinecraftLaunchConfigurationBuilderTest {
         val javaHome = temporaryFolder.newFolder("java")
         File(javaHome, "release").writeText("JAVA_VERSION=\"17.0.12\"")
         File(javaHome, "lib/server").mkdirs()
-        File(javaHome, "lib/server/libjvm.so").writeText("test")
+        writeArm64Library(File(javaHome, "lib/server/libjvm.so"))
         val nativeDirectory = File(root, "native/android-arm64").apply { mkdirs() }
         listOf("liblwjgl.so", "liblwjgl_opengl.so", "liblwjgl_glfw.so", "libglfw.so", "liblwjgl_openal.so", "libopenal.so", "liblwjgl_stb.so")
-            .forEach { File(nativeDirectory, it).writeText("test") }
+            .forEach { writeArm64Library(File(nativeDirectory, it)) }
 
         val metadata = JSONObject(
             """
@@ -74,10 +90,10 @@ class MinecraftLaunchConfigurationBuilderTest {
         val javaHome = temporaryFolder.newFolder("java")
         File(javaHome, "release").writeText("JAVA_VERSION=\"17.0.12\"")
         File(javaHome, "lib/server").mkdirs()
-        File(javaHome, "lib/server/libjvm.so").writeText("test")
+        writeArm64Library(File(javaHome, "lib/server/libjvm.so"))
         val nativeDirectory = File(root, "native/android-arm64").apply { mkdirs() }
         listOf("liblwjgl.so", "liblwjgl_opengl.so", "liblwjgl_openal.so", "libopenal.so", "liblwjgl_stb.so")
-            .forEach { File(nativeDirectory, it).writeText("test") }
+            .forEach { writeArm64Library(File(nativeDirectory, it)) }
         val metadata = JSONObject(
             """
             {
@@ -111,10 +127,10 @@ class MinecraftLaunchConfigurationBuilderTest {
         val javaHome = temporaryFolder.newFolder("java")
         File(javaHome, "release").writeText("JAVA_VERSION=\"17.0.12\"")
         File(javaHome, "lib/server").mkdirs()
-        File(javaHome, "lib/server/libjvm.so").writeText("test")
+        writeArm64Library(File(javaHome, "lib/server/libjvm.so"))
         val nativeDirectory = File(root, "native/android-arm64").apply { mkdirs() }
         listOf("liblwjgl.so", "liblwjgl_opengl.so", "liblwjgl_glfw.so", "libglfw.so", "liblwjgl_openal.so", "libopenal.so", "liblwjgl_stb.so")
-            .forEach { File(nativeDirectory, it).writeText("test") }
+            .forEach { writeArm64Library(File(nativeDirectory, it)) }
         val metadata = JSONObject(
             """
             {
