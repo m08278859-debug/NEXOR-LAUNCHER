@@ -79,4 +79,30 @@ class MojangVersionCatalogTest {
         val search = MojangVersionCatalog.filterVersions(versions, "rd-", "all", true)
         assertEquals(listOf("rd-132211"), search.map { it.id })
     }
+
+    @Test
+    fun separatesHistoricErasThatMojangLabelsAsOldAlpha() {
+        val versions = listOf(
+            MinecraftVersion("rd-132211", "old_alpha", "https://example.invalid/rd.json", "2009-05-13"),
+            MinecraftVersion("c0.0.11a", "old_alpha", "https://example.invalid/classic.json", "2009-05-17"),
+            MinecraftVersion("in-20100130", "old_alpha", "https://example.invalid/indev.json", "2010-01-30"),
+            MinecraftVersion("inf-20100618", "old_alpha", "https://example.invalid/infdev.json", "2010-06-18"),
+            MinecraftVersion("a1.0.4", "old_alpha", "https://example.invalid/alpha.json", "2010-07-08"),
+            MinecraftVersion("b1.0", "old_beta", "https://example.invalid/beta.json", "2010-12-19")
+        )
+
+        assertEquals("Pre-Classic", MojangVersionCatalog.eraLabel(versions[0]))
+        assertEquals("Classic", MojangVersionCatalog.eraLabel(versions[1]))
+        assertEquals("Indev", MojangVersionCatalog.eraLabel(versions[2]))
+        assertEquals("Infdev", MojangVersionCatalog.eraLabel(versions[3]))
+        assertEquals("Alpha", MojangVersionCatalog.eraLabel(versions[4]))
+        assertEquals("Beta", MojangVersionCatalog.eraLabel(versions[5]))
+
+        assertEquals(listOf("rd-132211"), MojangVersionCatalog.filterVersions(versions, "", "pre_classic", true).map { it.id })
+        assertEquals(listOf("c0.0.11a"), MojangVersionCatalog.filterVersions(versions, "", "classic", true).map { it.id })
+        assertEquals(listOf("in-20100130"), MojangVersionCatalog.filterVersions(versions, "", "indev", true).map { it.id })
+        assertEquals(listOf("inf-20100618"), MojangVersionCatalog.filterVersions(versions, "", "infdev", true).map { it.id })
+        assertEquals(listOf("a1.0.4"), MojangVersionCatalog.filterVersions(versions, "", "alpha", true).map { it.id })
+    }
+    }
 }
