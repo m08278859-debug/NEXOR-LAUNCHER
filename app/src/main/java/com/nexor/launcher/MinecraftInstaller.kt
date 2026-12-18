@@ -7,6 +7,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.net.HttpURLConnection
@@ -22,38 +23,27 @@ data class InstallResult(
     val downloadedLibraries: Int
 )
 
-/**
- * Downloads the official Java Edition version metadata, client jar, ordinary
- * Java libraries and indexed assets. Desktop native classifiers are deliberately
- * not extracted: Android needs its own compatible runtime and native bindings.
- */
+private data class LibraryArtifact(val url: String, val path: String, val sha1: String?)
+
 class MinecraftInstaller {
     suspend fun install(
         version: MinecraftVersion,
         gameDirectory: File,
         onProgress: suspend (String) -> Unit
     ): InstallResult = withContext(Dispatchers.IO) {
-        require(version.id.matches(Regex("[A-Za-z0-9._-]{1,80}"))) {
-            "Invalid version identifier"
-        }
-        require(gameDirectory.mkdirs() || gameDirectory.isDirectory) {
-            "Cannot create game directory"
-        }
+        require(version.id.matches(Regex("[A-Za-z0-9._-]{1,80}"))) { "Invalid version identifier" }
+        check(gameDirectory.mkdirs() || gameDirectory.isDirectory) { "Cannot create game directory" }
 
-        val versionsDirectory = File(gameDirectory, "versions")
-        val versionDirectory = File(versionsDirectory, version.id)
-        check(versionDirectory.mkdirs() || versionDirectory.isDirectory) {
-            "Cannot create version directory"
-        }
+        val versionDirectory = File(File(gameDirectory, "versions"), version.id)
+        check(versionDirectory.mkdirs() || versionDirectory.isDirectory) { "Cannot create version directory" }
 
         onProgress("Получаем описание Minecraft ${version.id}…")
         val versionJsonFile = File(versionDirectory, "${version.id}.json")
         downloadTo(version.url, versionJsonFile, null)
         val metadata = JSONObject(versionJsonFile.readText(Charsets.UTF_8))
 
-        val clientInfo = metadata.optJSONObject("downloads")
-            ?.optJSONObject("client")
-            ?: throw IllegalStateException("This version has no downloadable client jar")
+        val clientInfo = metadata.optJSONObject("downloads")?.optJSONObject("client")
+            ?: throw IllegalStateException("У этой версии нет клиентского JAR для загрузки")
         val clientUrl = clientInfo.optString("url")
         require(clientUrl.startsWith("https://")) { "Invalid client download URL" }
         val clientJar = File(versionDirectory, "${version.id}.jar")
@@ -62,7 +52,7 @@ class MinecraftInstaller {
 
         onProgress("Загружаем Java-библиотеки…")
         val libraryItems = metadata.optJSONArray("libraries")
-        val libraryDownloads = mutableListOf<Pair<String, String?>>()
+        val libraryDownloads = mutableListOf<LibraryArtifact>()
         if (libraryItems != null) {
             for (index in 0 until libraryItems.length()) {
                 val library = libraryItems.getJSONObject(index)
@@ -73,30 +63,29 @@ class MinecraftInstaller {
                     val relativePath = artifact.optString("path")
                     if (address.startsWith("https://") && relativePath.isNotBlank()) {
                         libraryDownloads.add(
-                            address to artifact.optString("sha1").takeIf { it.isNotBlank() }
-                                ?.let { "${relativePath}|${it}" }
+                            LibraryArtifact(
+                                url = address,
+                                path = relativePath,
+                                sha1 = artifact.optString("sha1").takeIf { it.isNotBlank() }
+                            )
                         )
                     }
                 } else {
-                    val fallback = legacyArtifact(library)
-                    if (fallback != null) libraryDownloads.add(fallback)
+                    legacyArtifact(library)?.let { libraryDownloads.add(it) }
                 }
             }
         }
 
         val librariesDirectory = File(gameDirectory, "libraries")
-        var libraryCount = 0
         val semaphore = Semaphore(4)
+        val libraryCounter = AtomicInteger(0)
         coroutineScope {
-            libraryDownloads.map { (address, metadataValue) ->
+            libraryDownloads.map { artifact ->
                 async(Dispatchers.IO) {
                     semaphore.withPermit {
-                        val parts = metadataValue?.split('|', limit = 2)
-                        if (parts != null && parts.size == 2) {
-                            val target = safeChild(librariesDirectory, parts[0])
-                            downloadTo(address, target, parts[1])
-                            synchronized(this@MinecraftInstaller) { libraryCount++ }
-                        }
+                        val target = safeChild(librariesDirectory, artifact.path)
+                        downloadTo(artifact.url, target, artifact.sha1)
+                        libraryCounter.incrementAndGet()
                     }
                 }
             }.awaitAll()
@@ -112,43 +101,35 @@ class MinecraftInstaller {
             val assetIndexUrl = assetIndexInfo.optString("url")
             require(assetIndexUrl.startsWith("https://")) { "Invalid asset index URL" }
             val indexFile = File(File(gameDirectory, "assets/indexes"), "$assetIndexId.json")
-            downloadTo(
-                assetIndexUrl,
-                indexFile,
-                assetIndexInfo.optString("sha1").takeIf { it.isNotBlank() }
-            )
+            downloadTo(assetIndexUrl, indexFile, assetIndexInfo.optString("sha1").takeIf { it.isNotBlank() })
+
             val objects = JSONObject(indexFile.readText(Charsets.UTF_8)).optJSONObject("objects")
             if (objects != null) {
-                val entries = mutableListOf<Pair<String, String>>()
+                val hashes = mutableListOf<String>()
                 val keys = objects.keys()
                 while (keys.hasNext()) {
-                    val value = objects.getJSONObject(keys.next())
-                    val hash = value.optString("hash")
-                    if (hash.matches(Regex("[a-fA-F0-9]{40}"))) {
-                        entries.add(hash to hash)
-                    }
+                    val hash = objects.getJSONObject(keys.next()).optString("hash")
+                    if (hash.matches(Regex("[a-fA-F0-9]{40}"))) hashes.add(hash.lowercase())
                 }
                 val counter = AtomicInteger(0)
-                onProgress("Загружаем ресурсы: ${entries.size} файлов…")
+                onProgress("Загружаем ресурсы: ${hashes.size} файлов…")
                 coroutineScope {
-                    entries.map { (hash, _) ->
+                    hashes.map { hash ->
                         async(Dispatchers.IO) {
                             semaphore.withPermit {
-                                val target = File(
-                                    File(gameDirectory, "assets/objects"),
-                                    "${hash.substring(0, 2)}/$hash"
-                                )
-                                val address = "https://resources.download.minecraft.net/${hash.substring(0, 2)}/$hash"
+                                val prefix = hash.substring(0, 2)
+                                val target = File(File(gameDirectory, "assets/objects"), "$prefix/$hash")
+                                val address = "https://resources.download.minecraft.net/$prefix/$hash"
                                 downloadTo(address, target, hash)
                                 val done = counter.incrementAndGet()
-                                if (done == entries.size || done % 50 == 0) {
-                                    onProgress("Ресурсы: $done / ${entries.size}")
+                                if (done == hashes.size || done % 50 == 0) {
+                                    onProgress("Ресурсы: $done / ${hashes.size}")
                                 }
                             }
                         }
                     }.awaitAll()
                 }
-                downloadedAssets = entries.size
+                downloadedAssets = hashes.size
             }
         }
 
@@ -158,11 +139,11 @@ class MinecraftInstaller {
             versionDirectory = versionDirectory,
             installedClient = clientJar,
             downloadedAssets = downloadedAssets,
-            downloadedLibraries = libraryCount
+            downloadedLibraries = libraryCounter.get()
         )
     }
 
-    private fun isAllowedOnLinuxArm64(rules: org.json.JSONArray?): Boolean {
+    private fun isAllowedOnLinuxArm64(rules: JSONArray?): Boolean {
         if (rules == null) return true
         var allowed = false
         for (index in 0 until rules.length()) {
@@ -171,11 +152,17 @@ class MinecraftInstaller {
             val osName = os?.optString("name")
             val arch = os?.optString("arch")
             val osMatches = osName == null || osName == "linux"
-            val archMatches = arch == null ||
-                Regex(arch).matches("aarch64") ||
-                Regex(arch).matches("arm64")
+            val archMatches = arch.isNullOrBlank() ||
+                runCatching { Regex(arch).matches("aarch64") || Regex(arch).matches("arm64") }.getOrDefault(false)
             val features = rule.optJSONObject("features")
-            val featuresMatch = features == null || features.length() == 0
+            var featuresMatch = true
+            if (features != null) {
+                val keys = features.keys()
+                while (keys.hasNext()) {
+                    val key = keys.next()
+                    if (features.optBoolean(key, false)) featuresMatch = false
+                }
+            }
             if (osMatches && archMatches && featuresMatch) {
                 allowed = rule.optString("action") == "allow"
             }
@@ -183,9 +170,8 @@ class MinecraftInstaller {
         return allowed
     }
 
-    private fun legacyArtifact(library: JSONObject): Pair<String, String?>? {
-        val coordinate = library.optString("name")
-        val parts = coordinate.split(':')
+    private fun legacyArtifact(library: JSONObject): LibraryArtifact? {
+        val parts = library.optString("name").split(':')
         if (parts.size < 3) return null
         val groupPath = parts[0].replace('.', '/')
         val artifact = parts[1]
@@ -195,15 +181,14 @@ class MinecraftInstaller {
         val relativePath = "$groupPath/$artifact/$version/$fileName"
         val base = library.optString("url", "https://libraries.minecraft.net/")
         val address = base.trimEnd('/') + "/" + relativePath
-        return address to "${relativePath}|"
+        if (!address.startsWith("https://")) return null
+        return LibraryArtifact(address, relativePath, null)
     }
 
     private fun safeChild(parent: File, relativePath: String): File {
         val root = parent.canonicalFile
         val target = File(root, relativePath).canonicalFile
-        require(target.path.startsWith(root.path + File.separator)) {
-            "Unsafe download path in version metadata"
-        }
+        require(target.path.startsWith(root.path + File.separator)) { "Unsafe path in version metadata" }
         return target
     }
 
@@ -212,9 +197,7 @@ class MinecraftInstaller {
         destination.parentFile?.let {
             check(it.mkdirs() || it.isDirectory) { "Cannot create download directory" }
         }
-        if (destination.isFile && (expectedSha1 == null || sha1(destination) == expectedSha1.lowercase())) {
-            return
-        }
+        if (destination.isFile && (expectedSha1 == null || sha1(destination) == expectedSha1.lowercase())) return
 
         val temporary = File(destination.parentFile, destination.name + ".part")
         val connection = (URL(address).openConnection() as HttpURLConnection).apply {
@@ -234,7 +217,7 @@ class MinecraftInstaller {
             }
             if (expectedSha1 != null) {
                 check(sha1(temporary) == expectedSha1.lowercase()) {
-                    "SHA-1 verification failed for ${destination.name}"
+                    "SHA-1 verification failed: ${destination.name}"
                 }
             }
             if (destination.exists()) check(destination.delete()) { "Cannot replace existing file" }
