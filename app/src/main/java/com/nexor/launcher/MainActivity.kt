@@ -292,7 +292,7 @@ private fun NexorApp() {
                     }
                     Spacer(Modifier.weight(1f))
                     Surface(color = Green.copy(alpha = .12f), shape = RoundedCornerShape(20.dp)) {
-                        Text("ALPHA 0.8.0", color = Green, modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        Text("ALPHA 0.9.0", color = Green, modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp), fontSize = 10.sp, fontWeight = FontWeight.Bold)
                     }
                 }
                 Spacer(Modifier.height(24.dp))
@@ -677,7 +677,7 @@ private fun ModsPage(version: String, gameDirectory: File, playerName: String) {
                         append("Незаполненные параметры: ${plan.unresolvedPlaceholders.joinToString(", ")}. ")
                     }
                     if (launchConfigurationCheck.isSuccess) {
-                        append("JVM-конфигурация проверена. Но игровой движок и авторизация ещё не подключены.")
+                        append("JVM-конфигурация проверена. Игровой движок Android ещё не подключён.")
                     } else {
                         append("Запуск пока заблокирован: ")
                         append(launchConfigurationCheck.exceptionOrNull()?.message ?: "Android backend не готов")
@@ -976,7 +976,7 @@ private fun ModsPage(version: String, gameDirectory: File, playerName: String) {
             item {
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    "Важно: менеджер сохраняет и проверяет JAR, но Fabric-профиль теперь можно установить и проверить. Сам запуск Minecraft всё ещё заблокирован отсутствующим Android-графическим адаптером и авторизацией.",
+                    "Важно: менеджер сохраняет и проверяет JAR, но Fabric-профиль теперь можно установить и проверить. Сам запуск Minecraft всё ещё заблокирован отсутствующим Android-графическим адаптером.",
                     color = Muted,
                     fontSize = 10.sp
                 )
