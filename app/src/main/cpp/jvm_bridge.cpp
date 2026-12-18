@@ -204,6 +204,68 @@ std::string eglHandleText(uintptr_t handle) {
 }
 }
 
+// C ABI consumed by NEXOR's Android GLFW/window compatibility layer.
+extern "C" int nexor_android_egl_make_current() {
+    if (gEglDisplay == EGL_NO_DISPLAY ||
+        gEglContext == EGL_NO_CONTEXT ||
+        gEglSurface == EGL_NO_SURFACE) {
+        return 0;
+    }
+    if (eglGetCurrentDisplay() == gEglDisplay &&
+        eglGetCurrentContext() == gEglContext &&
+        eglGetCurrentSurface(EGL_DRAW) == gEglSurface) {
+        return 1;
+    }
+    return eglMakeCurrent(gEglDisplay, gEglSurface, gEglSurface, gEglContext) == EGL_TRUE ? 1 : 0;
+}
+
+extern "C" int nexor_android_egl_swap_buffers() {
+    if (gEglDisplay == EGL_NO_DISPLAY || gEglSurface == EGL_NO_SURFACE) return 0;
+    return eglSwapBuffers(gEglDisplay, gEglSurface) == EGL_TRUE ? 1 : 0;
+}
+
+extern "C" int nexor_android_egl_get_surface_size(int* width, int* height) {
+    if (width == nullptr || height == nullptr ||
+        gEglDisplay == EGL_NO_DISPLAY || gEglSurface == EGL_NO_SURFACE) return 0;
+    EGLint currentWidth = 0;
+    EGLint currentHeight = 0;
+    if (eglQuerySurface(gEglDisplay, gEglSurface, EGL_WIDTH, &currentWidth) != EGL_TRUE ||
+        eglQuerySurface(gEglDisplay, gEglSurface, EGL_HEIGHT, &currentHeight) != EGL_TRUE) {
+        return 0;
+    }
+    *width = currentWidth;
+    *height = currentHeight;
+    return 1;
+}
+
+extern "C" int nexor_android_input_poll(char* output, size_t capacity) {
+    if (output == nullptr || capacity == 0) return 0;
+    std::lock_guard<std::mutex> guard(gInputMutex);
+    if (gInputEvents.empty()) return 0;
+    const std::string event = std::move(gInputEvents.front());
+    gInputEvents.pop_front();
+    const size_t count = std::min(capacity - 1, event.size());
+    std::copy_n(event.data(), count, output);
+    output[count] = '\\0';
+    return static_cast<int>(count);
+}
+
+extern "C"
+JNIEXPORT jboolean JNICALL
+Java_com_nexor_launcher_JavaRuntimeBridge_makeCapturedEglContextCurrent(
+        JNIEnv* /* env */,
+        jobject /* receiver */) {
+    return nexor_android_egl_make_current() == 1 ? JNI_TRUE : JNI_FALSE;
+}
+
+extern "C"
+JNIEXPORT jboolean JNICALL
+Java_com_nexor_launcher_JavaRuntimeBridge_swapCapturedEglBuffers(
+        JNIEnv* /* env */,
+        jobject /* receiver */) {
+    return nexor_android_egl_swap_buffers() == 1 ? JNI_TRUE : JNI_FALSE;
+}
+
 extern "C"
 JNIEXPORT jstring JNICALL
 Java_com_nexor_launcher_JavaRuntimeBridge_captureCurrentEglContext(
