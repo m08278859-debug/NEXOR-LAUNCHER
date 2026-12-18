@@ -7,8 +7,8 @@ import java.io.File
 /**
  * Builds a diagnostic launch plan from resolved Mojang metadata.
  *
- * This deliberately does not start the game: Android-compatible LWJGL,
- * authentication and the final native launch bridge are separate milestones.
+ * Builds a local/offline launch identity. The Android graphics, window,
+ * input and audio backend is a separate milestone; no account tokens are used.
  */
 internal data class MinecraftLaunchPlan(
     val versionId: String,
@@ -43,7 +43,6 @@ internal object MinecraftLaunchPlanBuilder {
         gameDirectory: File,
         runtimeHome: File,
         playerName: String = OfflinePlayerProfile.DEFAULT_NAME,
-        session: MinecraftAccountSession? = null,
         width: Int? = null,
         height: Int? = null,
         instanceDirectory: File = gameDirectory
@@ -83,31 +82,25 @@ internal object MinecraftLaunchPlanBuilder {
             "natives_directory" to nativesDirectory.absolutePath,
             "library_directory" to File(root, "libraries").absolutePath,
             "launcher_name" to "NEXOR",
-            "launcher_version" to "0.8.0",
+            "launcher_version" to "0.9.2",
             "version_type" to metadata.optString("type").ifBlank { "release" },
             "classpath_separator" to File.pathSeparator,
             "classpath" to ""
         )
-        val effectivePlayerName = session?.playerName ?: OfflinePlayerProfile.requireValidName(playerName)
-        val effectiveUuid = session?.uuid?.replace("-", "")?.lowercase()
-            ?: OfflinePlayerProfile.uuidWithoutDashes(effectivePlayerName)
+        val effectivePlayerName = OfflinePlayerProfile.requireValidName(playerName)
+        val effectiveUuid = OfflinePlayerProfile.uuidWithoutDashes(effectivePlayerName)
         values["auth_player_name"] = effectivePlayerName
         values["auth_uuid"] = effectiveUuid
-        if (session != null) {
-            require(session.accessToken.isNotBlank()) { "Minecraft account session has no access token" }
-            require(effectiveUuid.matches(Regex("[a-f0-9]{32}"))) { "Minecraft account session has an invalid UUID" }
-            require(session.clientId.matches(Regex("(?i)[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"))) {
-                "Minecraft account session has an invalid client ID"
-            }
-            values["clientid"] = session.clientId
-            values["auth_access_token"] = session.accessToken
-            values["auth_session"] = "token:${session.accessToken}:$effectiveUuid"
-            values["auth_xuid"] = session.xuid
-            values["user_type"] = "msa"
-            values["user_properties"] = "{}"
-        }
-        // Without an authenticated account, token/session placeholders remain
-        // unresolved. Local nicknames never fabricate game credentials.
+
+        // Offline-only identity values. These are sentinel strings, not real
+        // access tokens or account credentials. Online-mode servers must reject
+        // this profile; local single-player and offline-mode servers can use it.
+        values["clientid"] = "0"
+        values["auth_access_token"] = "0"
+        values["auth_session"] = "0"
+        values["auth_xuid"] = "0"
+        values["user_type"] = "legacy"
+        values["user_properties"] = "{}"
         val loggingFile = metadata.optJSONObject("logging")?.optJSONObject("client")
             ?.optJSONObject("file")
         val loggingId = loggingFile?.optString("id")?.takeIf { it.isNotBlank() }
