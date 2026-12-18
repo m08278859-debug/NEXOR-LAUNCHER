@@ -90,7 +90,7 @@ silently. The list supports enabling/disabling (renaming to `.jar.disabled`)
 and removing installed files. No broad storage permission is requested;
 imported files are copied into the app's private storage.
 
-**Fabric profile installation (Alpha 0.8.0):** the Mods screen can now query
+**Fabric profile installation (Alpha 0.9.0):** the Mods screen can now query
 Fabric Meta for a compatible stable loader, download the official client
 profile, merge it with the installed Mojang metadata, download the profile's
 Maven libraries, and create an isolated version entry under
