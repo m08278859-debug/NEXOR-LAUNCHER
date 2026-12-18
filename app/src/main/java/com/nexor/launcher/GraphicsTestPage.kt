@@ -1,0 +1,259 @@
+package com.nexor.launcher
+
+import android.content.Context
+import android.opengl.GLES20
+import android.opengl.GLSurfaceView
+import android.os.Handler
+import android.os.Looper
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.nio.FloatBuffer
+import javax.microedition.khronos.egl.EGLConfig
+import javax.microedition.khronos.opengles.GL10
+
+private val GraphicsPanel = Color(0xFF151F1C)
+private val GraphicsMuted = Color(0xFF9BAAA3)
+private val GraphicsGreen = Color(0xFF55E39A)
+
+/**
+ * Diagnostics surface only: creates a real Android EGL/GLES 3 context and
+ * renders a test triangle. This is not yet the Minecraft LWJGL/GLFW adapter.
+ */
+@Composable
+fun GraphicsTestPage() {
+    var info by remember { mutableStateOf("Открываем OpenGL ES 3…") }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val glView = remember(context) {
+        GraphicsProbeView(context) { message -> info = message }
+    }
+
+    DisposableEffect(glView, lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> glView.onResume()
+                Lifecycle.Event.ON_PAUSE -> glView.onPause()
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            glView.onPause()
+        }
+    }
+
+    Column(
+        modifier = Modifier.fillMaxSize(),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Text("ANDROID GRAPHICS HOST", color = Color.White, fontSize = 21.sp)
+        Text(
+            "Проверка реального EGL-контекста и OpenGL ES на этом устройстве.",
+            color = GraphicsMuted,
+            fontSize = 12.sp
+        )
+        Surface(
+            color = GraphicsPanel,
+            shape = RoundedCornerShape(18.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            AndroidView(
+                factory = { glView },
+                modifier = Modifier.fillMaxWidth().height(270.dp)
+            )
+        }
+        Text("РЕЗУЛЬТАТ ПРОВЕРКИ", color = GraphicsGreen, fontSize = 10.sp)
+        Surface(
+            color = GraphicsPanel,
+            shape = RoundedCornerShape(14.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text(
+                text = info,
+                color = Color.White,
+                fontSize = 12.sp,
+                modifier = Modifier.padding(14.dp)
+            )
+        }
+        Spacer(Modifier.height(4.dp))
+        Text(
+            "Важно: этот тест подтверждает работу Android GLES. Для Minecraft ещё нужен адаптер LWJGL/GLFW, обработка ввода и совместимость desktop OpenGL.",
+            color = GraphicsMuted,
+            fontSize = 11.sp
+        )
+    }
+}
+
+private class GraphicsProbeView(
+    context: Context,
+    onInfo: (String) -> Unit
+) : GLSurfaceView(context) {
+    init {
+        setEGLContextClientVersion(3)
+        setEGLConfigChooser(8, 8, 8, 8, 16, 0)
+        preserveEGLContextOnPause = true
+        setRenderer(GraphicsProbeRenderer(onInfo))
+        renderMode = RENDERMODE_CONTINUOUSLY
+    }
+}
+
+private class GraphicsProbeRenderer(
+    private val onInfo: (String) -> Unit
+) : GLSurfaceView.Renderer {
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private var program = 0
+    private var positionBuffer: FloatBuffer? = null
+    private var colorBuffer: FloatBuffer? = null
+
+    override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
+        GLES20.glClearColor(0.04f, 0.08f, 0.07f, 1f)
+        program = createProgram(VERTEX_SHADER, FRAGMENT_SHADER)
+        positionBuffer = floatBuffer(
+            floatArrayOf(0.0f, 0.68f, -0.68f, -0.52f, 0.68f, -0.52f)
+        )
+        colorBuffer = floatBuffer(
+            floatArrayOf(
+                0.30f, 1.00f, 0.65f,
+                0.20f, 0.70f, 1.00f,
+                0.80f, 0.45f, 1.00f
+            )
+        )
+
+        val vendor = GLES20.glGetString(GLES20.GL_VENDOR) ?: "неизвестно"
+        val renderer = GLES20.glGetString(GLES20.GL_RENDERER) ?: "неизвестно"
+        val version = GLES20.glGetString(GLES20.GL_VERSION) ?: "неизвестно"
+        val shading = GLES20.glGetString(GLES20.GL_SHADING_LANGUAGE_VERSION) ?: "неизвестно"
+        val maxTexture = IntArray(1)
+        GLES20.glGetIntegerv(GLES20.GL_MAX_TEXTURE_SIZE, maxTexture, 0)
+        val drawStatus = if (program != 0) "тестовый шейдер собран" else "ошибка компиляции шейдера"
+        mainHandler.post {
+            onInfo(
+                "Поставщик: $vendor\n" +
+                    "GPU: $renderer\n" +
+                    "OpenGL ES: $version\n" +
+                    "GLSL: $shading\n" +
+                    "Макс. текстура: ${maxTexture[0]} px\n" +
+                    "Результат: $drawStatus"
+            )
+        }
+    }
+
+    override fun onSurfaceChanged(gl: GL10?, width: Int, height: Int) {
+        GLES20.glViewport(0, 0, width.coerceAtLeast(1), height.coerceAtLeast(1))
+    }
+
+    override fun onDrawFrame(gl: GL10?) {
+        GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT or GLES20.GL_DEPTH_BUFFER_BIT)
+        if (program == 0) return
+
+        GLES20.glUseProgram(program)
+        val position = GLES20.glGetAttribLocation(program, "aPosition")
+        val color = GLES20.glGetAttribLocation(program, "aColor")
+        val positions = positionBuffer ?: return
+        val colors = colorBuffer ?: return
+
+        GLES20.glEnableVertexAttribArray(position)
+        GLES20.glVertexAttribPointer(position, 2, GLES20.GL_FLOAT, false, 0, positions)
+        GLES20.glEnableVertexAttribArray(color)
+        GLES20.glVertexAttribPointer(color, 3, GLES20.GL_FLOAT, false, 0, colors)
+        GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, 3)
+        GLES20.glDisableVertexAttribArray(position)
+        GLES20.glDisableVertexAttribArray(color)
+        GLES20.glUseProgram(0)
+    }
+
+    private fun floatBuffer(values: FloatArray): FloatBuffer =
+        ByteBuffer.allocateDirect(values.size * 4)
+            .order(ByteOrder.nativeOrder())
+            .asFloatBuffer()
+            .apply {
+                put(values)
+                position(0)
+            }
+
+    private fun createProgram(vertexSource: String, fragmentSource: String): Int {
+        val vertex = compileShader(GLES20.GL_VERTEX_SHADER, vertexSource)
+        val fragment = compileShader(GLES20.GL_FRAGMENT_SHADER, fragmentSource)
+        if (vertex == 0 || fragment == 0) return 0
+        val linked = GLES20.glCreateProgram()
+        if (linked == 0) return 0
+        GLES20.glAttachShader(linked, vertex)
+        GLES20.glAttachShader(linked, fragment)
+        GLES20.glLinkProgram(linked)
+        val status = IntArray(1)
+        GLES20.glGetProgramiv(linked, GLES20.GL_LINK_STATUS, status, 0)
+        GLES20.glDeleteShader(vertex)
+        GLES20.glDeleteShader(fragment)
+        if (status[0] == 0) {
+            val error = GLES20.glGetProgramInfoLog(linked)
+            GLES20.glDeleteProgram(linked)
+            mainHandler.post { onInfo("Не удалось связать GLES-шейдер: $error") }
+            return 0
+        }
+        return linked
+    }
+
+    private fun compileShader(type: Int, source: String): Int {
+        val shader = GLES20.glCreateShader(type)
+        if (shader == 0) return 0
+        GLES20.glShaderSource(shader, source)
+        GLES20.glCompileShader(shader)
+        val status = IntArray(1)
+        GLES20.glGetShaderiv(shader, GLES20.GL_COMPILE_STATUS, status, 0)
+        if (status[0] == 0) {
+            val error = GLES20.glGetShaderInfoLog(shader)
+            GLES20.glDeleteShader(shader)
+            mainHandler.post { onInfo("Не удалось скомпилировать GLES-шейдер: $error") }
+            return 0
+        }
+        return shader
+    }
+
+    private companion object {
+        const val VERTEX_SHADER = """
+            #version 300 es
+            layout(location = 0) in vec2 aPosition;
+            layout(location = 1) in vec3 aColor;
+            out vec3 vColor;
+            void main() {
+                gl_Position = vec4(aPosition, 0.0, 1.0);
+                vColor = aColor;
+            }
+        """
+
+        const val FRAGMENT_SHADER = """
+            #version 300 es
+            precision mediump float;
+            in vec3 vColor;
+            out vec4 outColor;
+            void main() {
+                outColor = vec4(vColor, 1.0);
+            }
+        """
+    }
+}
