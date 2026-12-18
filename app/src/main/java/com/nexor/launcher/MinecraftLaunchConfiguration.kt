@@ -4,8 +4,8 @@ import java.io.File
 
 /**
  * Final, validated JVM invocation assembled from a metadata launch plan.
- * This remains separate from execution until Android LWJGL/GLFW and account
- * authentication are connected.
+ * This remains separate from execution until the Android LWJGL/GLFW backend
+ * is connected.
  */
 internal data class MinecraftLaunchConfiguration(
     val javaHome: File,
