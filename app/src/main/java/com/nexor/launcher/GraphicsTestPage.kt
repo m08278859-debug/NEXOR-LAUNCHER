@@ -59,8 +59,8 @@ fun GraphicsTestPage() {
             touchSink = { action, x, y, pointerId ->
                 runCatching { JavaRuntimeBridge.pushTouchEvent(action, x, y, pointerId) }
             },
-            mouseMoveSink = { dx, dy ->
-                runCatching { JavaRuntimeBridge.pushMouseMotionEvent(dx, dy) }
+            mouseMoveSink = { dx, dy, x, y ->
+                runCatching { JavaRuntimeBridge.pushMouseMotionEvent(dx, dy, x, y) }
             },
             mouseButtonSink = { button, action, x, y ->
                 runCatching { JavaRuntimeBridge.pushMouseButtonEvent(button, action, x, y) }
