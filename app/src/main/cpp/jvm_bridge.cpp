@@ -373,6 +373,19 @@ Java_com_nexor_launcher_JavaRuntimeBridge_pushScrollEvent(
 }
 
 extern "C"
+JNIEXPORT void JNICALL
+Java_com_nexor_launcher_JavaRuntimeBridge_pushCharacterEvent(
+        JNIEnv* /* env */,
+        jobject /* receiver */,
+        jint codePoint) {
+    if (codePoint < 0x20 || codePoint > 0x10FFFF ||
+        (codePoint >= 0xD800 && codePoint <= 0xDFFF)) return;
+    std::ostringstream event;
+    event << "CHAR|" << codePoint;
+    enqueueInputEvent(event.str());
+}
+
+extern "C"
 JNIEXPORT jstring JNICALL
 Java_com_nexor_launcher_JavaRuntimeBridge_pollInputEvent(
         JNIEnv* env,
