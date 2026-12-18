@@ -34,7 +34,7 @@ Run:
 gradle --no-daemon :app:assembleDebug
 ```
 
-The CI workflow builds `app/build/outputs/apk/debug/app-debug.apk` and uploads it as the `nexor-launcher-debug` artifact when the workflow runs successfully.
+The CI workflow uses the current Android command-line tools and builds `app/build/outputs/apk/debug/app-debug.apk`. It uploads the file as the `nexor-launcher-debug` artifact when the workflow runs successfully.
 
 ## Project roadmap
 
