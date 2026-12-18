@@ -46,4 +46,7 @@ internal object JavaRuntimeBridge {
 
     /** Returns and removes the oldest queued event, or null when empty. */
     external fun pollInputEvent(): String?
+
+    /** Opens the Android OpenAL output device, creates a context and closes the probe session. */
+    external fun probeOpenAlOutput(): String
 }
