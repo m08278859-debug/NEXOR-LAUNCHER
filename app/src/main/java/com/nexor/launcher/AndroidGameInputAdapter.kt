@@ -89,9 +89,11 @@ internal class AndroidGameInputAdapter(
 
     private fun setKey(keyCode: Int, pressed: Boolean) {
         if (pressed) {
-            if (pressedKeys.add(keyCode)) keySink(keyCode, KEY_ACTION_DOWN)
+            if (pressedKeys.add(keyCode)) {
+                keySink(AndroidGlfwKeyCodeMapper.fromAndroid(keyCode), KEY_ACTION_DOWN)
+            }
         } else if (pressedKeys.remove(keyCode)) {
-            keySink(keyCode, KEY_ACTION_UP)
+            keySink(AndroidGlfwKeyCodeMapper.fromAndroid(keyCode), KEY_ACTION_UP)
         }
     }
 
