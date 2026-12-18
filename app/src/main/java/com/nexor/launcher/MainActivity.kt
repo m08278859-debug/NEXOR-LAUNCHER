@@ -171,6 +171,16 @@ private fun NexorApp() {
                         runtimeHome = JavaRuntimeManager.runtimeHome(context.filesDir, requiredJava)
                     )
                 }
+                val launchConfigurationCheck = withContext(Dispatchers.IO) {
+                    runCatching {
+                        MinecraftLaunchConfigurationBuilder.build(
+                            plan = plan,
+                            runtimeHome = JavaRuntimeManager.runtimeHome(context.filesDir, requiredJava),
+                            gameRoot = gameDirectory,
+                            nativeLibraryDirectory = File(gameDirectory, "native/android-arm64")
+                        )
+                    }
+                }
                 val missing = plan.unresolvedPlaceholders.take(6).joinToString(", ")
                 val absentLibraries = plan.missingLibraries.take(4).joinToString(", ")
                 val absentFiles = plan.missingFiles.take(4).joinToString(", ")
@@ -199,7 +209,14 @@ private fun NexorApp() {
                         if (plan.unresolvedPlaceholders.size > 6) append(" и другие")
                         append(".")
                     }
-                    append(" Это диагностика, не запуск игры.")
+                    if (launchConfigurationCheck.isSuccess) {
+                        append(" Конфигурация JVM прошла проверку, но сам игровой движок ещё не подключён.")
+                    } else {
+                        append(" Запуск заблокирован: ")
+                        append(launchConfigurationCheck.exceptionOrNull()?.message ?: "Android backend не готов")
+                        append(".")
+                    }
+                    append(" Это проверка подготовки, не запуск игры.")
                 }
             } catch (error: Exception) {
                 planStatus = "Проверка не пройдена: ${error.message ?: error.javaClass.simpleName}"
@@ -623,13 +640,30 @@ private fun ModsPage(version: String, gameDirectory: File) {
                         instanceDirectory = File(gameDirectory, "profiles/$version/fabric")
                     )
                 }
+                val launchConfigurationCheck = withContext(Dispatchers.IO) {
+                    runCatching {
+                        MinecraftLaunchConfigurationBuilder.build(
+                            plan = plan,
+                            runtimeHome = JavaRuntimeManager.runtimeHome(context.filesDir, javaMajor),
+                            gameRoot = gameDirectory,
+                            nativeLibraryDirectory = File(gameDirectory, "native/android-arm64")
+                        )
+                    }
+                }
                 status = buildString {
                     append("Профиль готов: ${plan.mainClass}; Java ${plan.javaMajor}; библиотек в classpath: ${plan.classpath.size}. ")
                     append("Не хватает библиотек: ${plan.missingLibraries.size}; файлов: ${plan.missingFiles.size}; ресурсов: ${plan.missingAssetObjects}. ")
                     if (plan.unresolvedPlaceholders.isNotEmpty()) {
                         append("Незаполненные параметры: ${plan.unresolvedPlaceholders.joinToString(", ")}. ")
                     }
-                    append("Это проверка конфигурации, не запуск Minecraft. Android-графический адаптер и авторизация ещё не готовы.")
+                    if (launchConfigurationCheck.isSuccess) {
+                        append("JVM-конфигурация проверена. Но игровой движок и авторизация ещё не подключены.")
+                    } else {
+                        append("Запуск пока заблокирован: ")
+                        append(launchConfigurationCheck.exceptionOrNull()?.message ?: "Android backend не готов")
+                        append(".")
+                    }
+                    append(" Это проверка, не запуск Minecraft.")
                 }
             } catch (error: Exception) {
                 status = "Профиль не готов: ${error.message ?: error.javaClass.simpleName}"
