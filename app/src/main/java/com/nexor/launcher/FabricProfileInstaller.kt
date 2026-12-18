@@ -94,11 +94,9 @@ object FabricProfileInstaller {
             if (!MojangRuleEvaluator.isAllowed(library.optJSONArray("rules"))) continue
             val artifact = libraryArtifact(library) ?: continue
             val destination = safeChild(File(root, "libraries"), artifact.path)
-            if (!destination.isFile ||
-                (artifact.sha1 != null && sha1(destination) != artifact.sha1.lowercase())
-            ) {
+            if (!matchesIntegrity(destination, artifact)) {
                 onProgress("Устанавливаем библиотеку Fabric ${index + 1}/${profileLibraries.length()}…")
-                downloadTo(artifact.url, destination, artifact.sha1)
+                downloadTo(artifact, destination)
                 downloaded++
             }
         }
@@ -143,7 +141,21 @@ object FabricProfileInstaller {
             }?.name
     }
 
-    private data class Artifact(val url: String, val path: String, val sha1: String?)
+    private data class Artifact(
+        val url: String,
+        val path: String,
+        val sha1: String?,
+        val sha256: String?,
+        val sha512: String?,
+        val size: Long?
+    )
+
+    private val allowedMavenHosts = setOf(
+        "maven.fabricmc.net",
+        "repo.maven.apache.org",
+        "repo1.maven.org",
+        "libraries.minecraft.net"
+    )
 
     private fun libraryArtifact(library: JSONObject): Artifact? {
         val download = library.optJSONObject("downloads")?.optJSONObject("artifact")
@@ -152,9 +164,12 @@ object FabricProfileInstaller {
             val path = download.optString("path")
             if (address.startsWith("https://") && path.isNotBlank()) {
                 return Artifact(
-                    address,
-                    path,
-                    download.optString("sha1").takeIf { it.matches(Regex("[a-fA-F0-9]{40}")) }
+                    url = address,
+                    path = path,
+                    sha1 = optionalHash(download, "sha1", 40),
+                    sha256 = optionalHash(download, "sha256", 64),
+                    sha512 = optionalHash(download, "sha512", 128),
+                    size = download.optLong("size", -1L).takeIf { it > 0 }
                 )
             }
         }
@@ -181,20 +196,45 @@ object FabricProfileInstaller {
             else "https://repo.maven.apache.org/maven2/"
         }
         if (!base.startsWith("https://")) return null
-        return Artifact(base.trimEnd('/') + "/" + relativePath, relativePath, null)
+        return Artifact(
+            url = base.trimEnd('/') + "/" + relativePath,
+            path = relativePath,
+            sha1 = optionalHash(library, "sha1", 40),
+            sha256 = optionalHash(library, "sha256", 64),
+            sha512 = optionalHash(library, "sha512", 128),
+            size = library.optLong("size", -1L).takeIf { it > 0 }
+        )
     }
 
-    private fun downloadTo(address: String, destination: File, expectedSha1: String?) {
-        require(address.startsWith("https://")) { "Разрешены только HTTPS-загрузки" }
+    private fun optionalHash(json: JSONObject, field: String, expectedLength: Int): String? {
+        val value = json.optString(field).takeIf { it.isNotBlank() } ?: return null
+        require(value.matches(Regex("[a-fA-F0-9]{$expectedLength}"))) {
+            "Некорректная контрольная сумма $field в метаданных Fabric"
+        }
+        return value.lowercase()
+    }
+
+    private fun matchesIntegrity(file: File, artifact: Artifact): Boolean {
+        if (!file.isFile) return false
+        if (artifact.size != null && file.length() != artifact.size) return false
+        if (artifact.sha1 != null && hash(file, "SHA-1") != artifact.sha1) return false
+        if (artifact.sha256 != null && hash(file, "SHA-256") != artifact.sha256) return false
+        if (artifact.sha512 != null && hash(file, "SHA-512") != artifact.sha512) return false
+        return true
+    }
+
+    private fun downloadTo(artifact: Artifact, destination: File) {
+        val uri = URL(artifact.url)
+        require(uri.protocol == "https" && uri.host in allowedMavenHosts) {
+            "Хост библиотеки Fabric не входит в список доверенных Maven-репозиториев"
+        }
         destination.parentFile?.let {
             check(it.mkdirs() || it.isDirectory) { "Не удалось создать папку библиотеки" }
         }
-        if (destination.isFile &&
-            (expectedSha1 == null || sha1(destination).equals(expectedSha1, ignoreCase = true))
-        ) return
+        if (matchesIntegrity(destination, artifact)) return
 
         val temporary = File(destination.parentFile, destination.name + ".part")
-        val connection = (URL(address).openConnection() as HttpURLConnection).apply {
+        val connection = (uri.openConnection() as HttpURLConnection).apply {
             connectTimeout = 20_000
             readTimeout = 60_000
             requestMethod = "GET"
@@ -204,26 +244,47 @@ object FabricProfileInstaller {
         try {
             val status = connection.responseCode
             check(status in 200..299) { "Не удалось скачать библиотеку: HTTP $status" }
-            check(connection.url.protocol == "https") { "Загрузка библиотеки перенаправлена на HTTP" }
+            val finalUrl = connection.url
+            check(finalUrl.protocol == "https" && finalUrl.host in allowedMavenHosts) {
+                "Сервер библиотеки перенаправил загрузку на неизвестный хост"
+            }
             val declared = connection.contentLengthLong
             require(declared <= MAX_LIBRARY_BYTES) { "Библиотека слишком большая" }
+            if (artifact.size != null && declared >= 0) {
+                require(declared == artifact.size) { "Размер библиотеки не совпадает с метаданными" }
+            }
+            val digest1 = artifact.sha1?.let { MessageDigest.getInstance("SHA-1") }
+            val digest256 = artifact.sha256?.let { MessageDigest.getInstance("SHA-256") }
+            val digest512 = artifact.sha512?.let { MessageDigest.getInstance("SHA-512") }
+            var total = 0L
             connection.inputStream.use { input ->
                 temporary.outputStream().buffered().use { output ->
                     val buffer = ByteArray(32 * 1024)
-                    var total = 0L
                     while (true) {
                         val count = input.read(buffer)
                         if (count < 0) break
                         total += count
                         require(total <= MAX_LIBRARY_BYTES) { "Библиотека превышает лимит размера" }
+                        digest1?.update(buffer, 0, count)
+                        digest256?.update(buffer, 0, count)
+                        digest512?.update(buffer, 0, count)
                         output.write(buffer, 0, count)
                     }
                 }
             }
-            if (expectedSha1 != null) {
-                check(sha1(temporary).equals(expectedSha1, ignoreCase = true)) {
-                    "Проверка SHA-1 библиотеки Fabric не пройдена"
-                }
+            if (artifact.size != null) {
+                check(total == artifact.size) { "Размер библиотеки не совпадает с метаданными" }
+            }
+            fun hex(digest: MessageDigest?): String? =
+                digest?.digest()?.joinToString("") { "%02x".format(it) }
+            check(artifact.sha1 == null || hex(digest1) == artifact.sha1) {
+                "Проверка SHA-1 библиотеки Fabric не пройдена"
+            }
+            check(artifact.sha256 == null || hex(digest256) == artifact.sha256) {
+                "Проверка SHA-256 библиотеки Fabric не пройдена"
+            }
+            check(artifact.sha512 == null || hex(digest512) == artifact.sha512) {
+                "Проверка SHA-512 библиотеки Fabric не пройдена"
             }
             if (destination.exists()) check(destination.delete()) { "Не удалось заменить старую библиотеку" }
             check(temporary.renameTo(destination)) { "Не удалось сохранить библиотеку" }
@@ -231,6 +292,19 @@ object FabricProfileInstaller {
             connection.disconnect()
             if (temporary.exists()) temporary.delete()
         }
+    }
+
+    private fun hash(file: File, algorithm: String): String {
+        val digest = MessageDigest.getInstance(algorithm)
+        file.inputStream().buffered().use { input ->
+            val buffer = ByteArray(32 * 1024)
+            while (true) {
+                val count = input.read(buffer)
+                if (count < 0) break
+                digest.update(buffer, 0, count)
+            }
+        }
+        return digest.digest().joinToString("") { "%02x".format(it) }
     }
 
     private fun fetchText(address: String): String {
@@ -277,18 +351,6 @@ object FabricProfileInstaller {
         return child
     }
 
-    private fun sha1(file: File): String {
-        val digest = MessageDigest.getInstance("SHA-1")
-        file.inputStream().buffered().use { input ->
-            val buffer = ByteArray(32 * 1024)
-            while (true) {
-                val count = input.read(buffer)
-                if (count < 0) break
-                digest.update(buffer, 0, count)
-            }
-        }
-        return digest.digest().joinToString("") { "%02x".format(it) }
-    }
 
     private fun encode(value: String): String = URLEncoder.encode(value, "UTF-8")
 }
