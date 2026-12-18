@@ -36,9 +36,9 @@ object JavaRuntimeManager {
             major = 8,
             minAndroidApi = 26,
             folder = "java-8-amethyst-arm64",
-            archiveUrl = "https://github.com/AngelAuraMC/angelauramc-openjdk-build/releases/download/download_jre8/jre8-android-arm64.tar.xz",
-            archiveSha256 = "9a59124d9791957d55c68be664ab76831f336cf2e1e1cd4414220c6fdbf0e06d",
-            archiveFileName = "jre8-android-arm64.tar.xz",
+            archiveUrl = "https://github.com/Project-crafting/openjdk-android-hostcraft/releases/download/openjdk-2026.11.01-0456/jre-8-aarch64.tar.xz",
+            archiveSha256 = "2e426aa2e4e6cf245903e8c70719c9f74152affa994ff6c0eac8cbf1136750e7",
+            archiveFileName = "jre-8-aarch64.tar.xz",
             format = RuntimeArchiveFormat.TAR_XZ
         ),
         17 to RuntimeSpec(
@@ -63,9 +63,9 @@ object JavaRuntimeManager {
             major = 25,
             minAndroidApi = 26,
             folder = "java-25-amethyst-arm64",
-            archiveUrl = "https://github.com/AngelAuraMC/angelauramc-openjdk-build/releases/download/download_jre25/jre25-android-arm64.tar.xz",
-            archiveSha256 = "d3eb7afe2240c26728a1bb440502c5f18ac3883e932d202dd7f0c9bcbbce4c37",
-            archiveFileName = "jre25-android-arm64.tar.xz",
+            archiveUrl = "https://github.com/Project-crafting/openjdk-android-hostcraft/releases/download/openjdk-2026.11.01-0456/jre-25-aarch64.tar.xz",
+            archiveSha256 = "4e423dc5054e4afc7ef3fe4c64dedad78935361fecdebeef647b4ef8bbd88593",
+            archiveFileName = "jre-25-aarch64.tar.xz",
             format = RuntimeArchiveFormat.TAR_XZ
         )
     )
@@ -108,11 +108,41 @@ object JavaRuntimeManager {
     fun dependencyDirectory(filesDir: File, javaMajor: Int): File =
         File(runtimeHome(filesDir, javaMajor), "lib/nexor-deps")
 
+    /** Resolves both modern JDK and legacy Android ARM64 OpenJDK library layouts. */
+    internal fun hotspotLibrary(javaHome: File): File? {
+        val candidates = listOf(
+            "lib/server/libjvm.so",
+            "lib/aarch64/server/libjvm.so",
+            "lib/arm64/server/libjvm.so",
+            "jre/lib/aarch64/server/libjvm.so",
+            "jre/lib/arm64/server/libjvm.so"
+        )
+        return candidates.asSequence()
+            .map { File(javaHome, it) }
+            .firstOrNull { it.isFile }
+    }
+
+    /** Directories that must be searchable by the Android dynamic linker. */
+    internal fun nativeLibraryDirectories(javaHome: File): List<File> {
+        val candidates = listOf(
+            "lib/server",
+            "lib/aarch64/server",
+            "lib/arm64/server",
+            "jre/lib/aarch64/server",
+            "jre/lib/arm64/server",
+            "lib",
+            "jre/lib"
+        )
+        return candidates.map { File(javaHome, it) }
+            .filter { it.isDirectory }
+            .distinctBy { it.absolutePath }
+    }
+
     fun isInstalled(filesDir: File, javaMajor: Int = 21): Boolean {
         val home = runtimeHome(filesDir, javaMajor)
         val release = File(home, "release")
-        val vm = File(home, "lib/server/libjvm.so")
-        if (!release.isFile || !vm.isFile) return false
+        val vm = hotspotLibrary(home) ?: return false
+        if (!release.isFile) return false
         val arm64HotSpot = runCatching {
             AndroidElfVerifier.requireArm64SharedLibrary(vm)
         }.isSuccess
@@ -159,7 +189,7 @@ object JavaRuntimeManager {
 
             val extractedHome = findRuntimeHome(staging, javaMajor)
                 ?: throw IllegalStateException(
-                    "В архиве Java $javaMajor не найден runtime с bin/java и lib/server/libjvm.so"
+                    "В архиве Java $javaMajor не найден ARM64 runtime с bin/java, release и HotSpot libjvm.so"
                 )
 
             if (destination.exists()) deleteTree(destination.toPath())
@@ -198,9 +228,9 @@ object JavaRuntimeManager {
             check(release.isFile && versionMatches(release.readText(), javaMajor)) {
                 "Версия распакованного runtime не совпадает с Java $javaMajor"
             }
-            check(File(destination, "lib/server/libjvm.so").isFile) {
-                "В установленном runtime отсутствует HotSpot VM"
-            }
+            val installedVm = hotspotLibrary(destination)
+                ?: throw IllegalStateException("В установленном runtime отсутствует HotSpot libjvm.so")
+            AndroidElfVerifier.requireArm64SharedLibrary(installedVm)
             onProgress("Java $javaMajor установлена. Подготавливаем проверку JVM…")
             destination
         } finally {
@@ -306,11 +336,12 @@ object JavaRuntimeManager {
             .firstOrNull { candidate ->
                 val release = File(candidate, "release")
                 val java = File(candidate, "bin/java")
-                val vm = File(candidate, "lib/server/libjvm.so")
-                release.isFile && java.isFile && vm.isFile &&
+                val vm = hotspotLibrary(candidate)
+                release.isFile && java.isFile && vm != null &&
                     runCatching {
+                        AndroidElfVerifier.requireArm64SharedLibrary(vm)
                         versionMatches(release.readText(), javaMajor)
-                    }.getOrDefault(false)
+                    }.isSuccess
             }
 
     private fun safeArchivePath(root: Path, entryName: String): Path {
