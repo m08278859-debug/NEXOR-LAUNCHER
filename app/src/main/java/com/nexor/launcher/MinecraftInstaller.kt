@@ -139,12 +139,16 @@ class MinecraftInstaller {
 
             val objects = JSONObject(indexFile.readText(Charsets.UTF_8)).optJSONObject("objects")
             if (objects != null) {
-                val hashes = mutableListOf<String>()
+                val objectKeysByHash = LinkedHashMap<String, MutableList<String>>()
                 val keys = objects.keys()
                 while (keys.hasNext()) {
-                    val hash = objects.getJSONObject(keys.next()).optString("hash")
-                    if (hash.matches(Regex("[a-fA-F0-9]{40}"))) hashes.add(hash.lowercase())
+                    val objectKey = keys.next()
+                    val hash = objects.getJSONObject(objectKey).optString("hash").lowercase()
+                    if (hash.matches(Regex("[a-f0-9]{40}"))) {
+                        objectKeysByHash.getOrPut(hash) { mutableListOf() }.add(objectKey)
+                    }
                 }
+                val hashes = objectKeysByHash.keys.toList()
                 val virtualAssets = assetIndexInfo.optBoolean("virtual", false)
                 val mappedResources = assetIndexInfo.optBoolean("map_to_resources", false)
                 val counter = AtomicInteger(0)
@@ -159,27 +163,20 @@ class MinecraftInstaller {
                                     val target = safeChild(File(gameDirectory, "assets/objects"), "$prefix/$hash")
                                     val address = "https://resources.download.minecraft.net/$prefix/$hash"
                                     downloadTo(address, target, hash)
-                                    val objectKeys = objects.keys()
-                                    while (objectKeys.hasNext()) {
-                                        val objectKey = objectKeys.next()
-                                        val objectHash = objects.getJSONObject(objectKey)
-                                            .optString("hash").lowercase()
-                                        if (objectHash != hash) continue
+                                    objectKeysByHash[hash].orEmpty().forEach { objectKey ->
                                         if (virtualAssets) {
                                             val alias = safeChild(
                                                 File(gameDirectory, "assets/virtual/$assetIndexId"),
                                                 objectKey
                                             )
-                                            linkOrCopy(target, alias)
-                                            virtualCounter.incrementAndGet()
+                                            if (linkOrCopy(target, alias)) virtualCounter.incrementAndGet()
                                         }
                                         if (mappedResources) {
                                             val alias = safeChild(
                                                 File(gameDirectory, "resources"),
                                                 objectKey
                                             )
-                                            linkOrCopy(target, alias)
-                                            virtualCounter.incrementAndGet()
+                                            if (linkOrCopy(target, alias)) virtualCounter.incrementAndGet()
                                         }
                                     }
                                     val done = counter.incrementAndGet()
@@ -296,15 +293,17 @@ class MinecraftInstaller {
         }
     }
 
-    private fun linkOrCopy(source: File, destination: File) {
+    private fun linkOrCopy(source: File, destination: File): Boolean {
         destination.parentFile?.let {
             check(it.mkdirs() || it.isDirectory) { "Cannot create asset alias directory" }
         }
-        if (destination.exists()) return
-        try {
+        if (destination.exists()) return false
+        return try {
             java.nio.file.Files.createLink(destination.toPath(), source.toPath())
+            true
         } catch (_: Exception) {
             source.copyTo(destination, overwrite = false)
+            true
         }
     }
 
