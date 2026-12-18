@@ -66,6 +66,16 @@ private fun NexorApp() {
     var planStatus by remember { mutableStateOf("План запуска ещё не проверялся") }
 
     val context = LocalContext.current
+    context.getSharedPreferences("nexor_launcher", 0)
+        .edit().remove("microsoft_client_id").apply()
+    context.getSharedPreferences("nexor_secure_account", 0)
+        .edit().remove("encrypted_account_session").apply()
+    runCatching {
+        java.security.KeyStore.getInstance("AndroidKeyStore").apply {
+            load(null)
+            deleteEntry("nexor.minecraft.account.aes.v1")
+        }
+    }
     var playerName by remember {
         mutableStateOf(
             context.getSharedPreferences("nexor_launcher", 0)
@@ -73,36 +83,7 @@ private fun NexorApp() {
                 ?: OfflinePlayerProfile.DEFAULT_NAME
         )
     }
-    var accountSession by remember { mutableStateOf<MinecraftAccountSession?>(null) }
-    var microsoftClientId by remember {
-        mutableStateOf(
-            context.getSharedPreferences("nexor_launcher", 0)
-                .getString("microsoft_client_id", "") ?: ""
-        )
-    }
-    var authBusy by remember { mutableStateOf(false) }
-    var authStatus by remember { mutableStateOf("Учётная запись Minecraft не подключена.") }
-    var deviceCodePrompt by remember { mutableStateOf<MicrosoftDeviceCodePrompt?>(null) }
     val scope = rememberCoroutineScope()
-
-    LaunchedEffect(Unit) {
-        val auth = MicrosoftMinecraftAuth(context)
-        accountSession = if (microsoftClientId.isNotBlank()) {
-            auth.restoreSession(microsoftClientId)
-        } else {
-            auth.currentSession()
-        }
-        accountSession?.let { session ->
-            playerName = session.playerName
-            context.getSharedPreferences("nexor_launcher", 0)
-                .edit().putString("player_name", session.playerName).apply()
-            authStatus = if (session.expiresAtEpochSeconds > System.currentTimeMillis() / 1000L) {
-                "Вход выполнен: ${session.playerName}"
-            } else {
-                "Сессия истекла. Подключи Client ID и войди снова."
-            }
-        }
-    }
 
     LaunchedEffect(runtimeMajor) {
         runtimeStatus = if (JavaRuntimeManager.isInstalled(context.filesDir, runtimeMajor)) {
@@ -185,51 +166,6 @@ private fun NexorApp() {
         }
     }
 
-    fun beginMicrosoftSignIn() {
-        if (authBusy) return
-        scope.launch {
-            authBusy = true
-            authStatus = "Запрашиваем одноразовый код Microsoft…"
-            deviceCodePrompt = null
-            try {
-                val session = MicrosoftMinecraftAuth(context).signIn(microsoftClientId) { prompt ->
-                    deviceCodePrompt = prompt
-                    authStatus = "Открой страницу Microsoft, введи показанный код и подтверди вход."
-                }
-                accountSession = session
-                playerName = session.playerName
-                context.getSharedPreferences("nexor_launcher", 0)
-                    .edit().putString("player_name", session.playerName).apply()
-                authStatus = "Аккаунт подключён: ${session.playerName}. Право доступа к Minecraft Java подтверждено."
-                deviceCodePrompt = null
-            } catch (error: Exception) {
-                authStatus = "Вход не завершён: ${error.message ?: error.javaClass.simpleName}"
-                deviceCodePrompt = null
-            } finally {
-                authBusy = false
-            }
-        }
-    }
-
-    fun openMicrosoftDeviceLogin() {
-        val prompt = deviceCodePrompt ?: return
-        val uri = Uri.parse(prompt.verificationUri)
-        val trustedHost = uri.host?.lowercase() in setOf("microsoft.com", "www.microsoft.com", "login.microsoftonline.com")
-        if (uri.scheme != "https" || !trustedHost) {
-            authStatus = "Microsoft вернул неподдерживаемый адрес страницы входа."
-            return
-        }
-        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, uri)) }
-            .onFailure { authStatus = "Не удалось открыть страницу Microsoft: ${it.message ?: "ошибка"}" }
-    }
-
-    fun signOutOfMinecraft() {
-        MicrosoftMinecraftAuth(context).signOut()
-        accountSession = null
-        deviceCodePrompt = null
-        authStatus = "Аккаунт отключён. Локальный ник не является онлайн-сессией."
-    }
-
     fun inspectLaunchPlan() {
         if (planChecking) return
         scope.launch {
@@ -258,9 +194,6 @@ private fun NexorApp() {
                         gameDirectory = gameDirectory,
                         runtimeHome = JavaRuntimeManager.runtimeHome(context.filesDir, runtimeMajorForGame),
                         playerName = playerName,
-                        session = accountSession?.takeIf {
-                            it.expiresAtEpochSeconds > System.currentTimeMillis() / 1000L
-                        }
                     )
                 }
                 val launchConfigurationCheck = withContext(Dispatchers.IO) {
@@ -420,26 +353,10 @@ private fun NexorApp() {
                     Page.MODS -> ModsPage(
                         version = selectedVersion,
                         gameDirectory = File(context.filesDir, "minecraft"),
-                        playerName = playerName,
-                        accountSession = accountSession?.takeIf {
-                            it.expiresAtEpochSeconds > System.currentTimeMillis() / 1000L
-                        }
+                        playerName = playerName
                     )
                     Page.SETTINGS -> SettingsPage(
                         playerName = playerName,
-                        accountSession = accountSession,
-                        microsoftClientId = microsoftClientId,
-                        authBusy = authBusy,
-                        authStatus = authStatus,
-                        deviceCodePrompt = deviceCodePrompt,
-                        onMicrosoftClientIdChange = { value ->
-                            microsoftClientId = value
-                            context.getSharedPreferences("nexor_launcher", 0)
-                                .edit().putString("microsoft_client_id", value.trim()).apply()
-                        },
-                        onSignIn = { beginMicrosoftSignIn() },
-                        onOpenDeviceLogin = { openMicrosoftDeviceLogin() },
-                        onSignOut = { signOutOfMinecraft() },
                         onSavePlayerName = { savedName ->
                             playerName = savedName
                             context.getSharedPreferences("nexor_launcher", 0)
@@ -741,8 +658,7 @@ private fun VersionsPage(
 private fun ModsPage(
     version: String,
     gameDirectory: File,
-    playerName: String,
-    accountSession: MinecraftAccountSession?
+    playerName: String
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -815,9 +731,6 @@ private fun ModsPage(
                         gameDirectory = gameDirectory,
                         runtimeHome = JavaRuntimeManager.runtimeHome(context.filesDir, runtimeMajorForProfile),
                         playerName = playerName,
-                        session = accountSession?.takeIf {
-                            it.expiresAtEpochSeconds > System.currentTimeMillis() / 1000L
-                        },
                         instanceDirectory = File(gameDirectory, "profiles/$version/fabric")
                     )
                 }
@@ -838,7 +751,7 @@ private fun ModsPage(
                         append("Незаполненные параметры: ${plan.unresolvedPlaceholders.joinToString(", ")}. ")
                     }
                     if (launchConfigurationCheck.isSuccess) {
-                        append("JVM-конфигурация проверена. Для запуска также нужен действительный сеанс Minecraft и Android-графический адаптер.")
+                        append("JVM-конфигурация проверена. План рассчитан на локальный офлайн-профиль; Android-графический адаптер ещё не готов.")
                     } else {
                         append("Запуск пока заблокирован: ")
                         append(launchConfigurationCheck.exceptionOrNull()?.message ?: "Android backend не готов")
@@ -1190,141 +1103,68 @@ private fun formatModSize(sizeBytes: Long): String {
 @Composable
 private fun ColumnScope.SettingsPage(
     playerName: String,
-    accountSession: MinecraftAccountSession?,
-    microsoftClientId: String,
-    authBusy: Boolean,
-    authStatus: String,
-    deviceCodePrompt: MicrosoftDeviceCodePrompt?,
-    onMicrosoftClientIdChange: (String) -> Unit,
-    onSignIn: () -> Unit,
-    onOpenDeviceLogin: () -> Unit,
-    onSignOut: () -> Unit,
     onSavePlayerName: (String) -> Unit,
     onOpenGraphics: () -> Unit
 ) {
     var draftPlayerName by remember(playerName) { mutableStateOf(playerName) }
-    var draftClientId by remember(microsoftClientId) { mutableStateOf(microsoftClientId) }
     Column(
         Modifier.fillMaxWidth()
             .weight(1f)
             .verticalScroll(rememberScrollState())
     ) {
-    Text("НАСТРОЙКИ", fontSize = 22.sp, fontWeight = FontWeight.Bold)
-    Spacer(Modifier.height(14.dp))
-    Text("АККАУНТ MINECRAFT", color = Muted, fontSize = 10.sp, letterSpacing = 1.sp)
-    Text(
-        if (accountSession == null) "Не авторизован"
-        else "Подключён: ${accountSession.playerName}",
-        color = if (accountSession == null) Muted else Green,
-        fontWeight = FontWeight.Bold,
-        fontSize = 13.sp
-    )
-    OutlinedTextField(
-        value = draftClientId,
-        onValueChange = {
-            if (it.length <= 64) {
-                draftClientId = it
-                onMicrosoftClientIdChange(it)
-            }
-        },
-        modifier = Modifier.fillMaxWidth(),
-        singleLine = true,
-        label = { Text("Microsoft Application (client) ID") },
-        supportingText = { Text("Нужен собственный публичный Client ID для Device Code Flow. Пароль вводится только на сайте Microsoft.") },
-        colors = OutlinedTextFieldDefaults.colors(
-            focusedBorderColor = Green, focusedLabelColor = Green, cursorColor = Green
+        Text("НАСТРОЙКИ", fontSize = 22.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(14.dp))
+        Text("ЛОКАЛЬНЫЙ РЕЖИМ", color = Muted, fontSize = 10.sp, letterSpacing = 1.sp)
+        Text("Офлайн-профиль активен", color = Green, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+        Text(
+            "NEXOR не подключается к Microsoft и не запрашивает учётную запись. Ник и UUID создаются локально; токены доступа не используются.",
+            color = Muted,
+            fontSize = 11.sp
         )
-    )
-    Spacer(Modifier.height(8.dp))
-    Button(
-        onClick = onSignIn,
-        enabled = !authBusy && draftClientId.trim().matches(
-            Regex("(?i)[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
-        ),
-        modifier = Modifier.fillMaxWidth().height(48.dp),
-        colors = ButtonDefaults.buttonColors(containerColor = Green, contentColor = Night),
-        shape = RoundedCornerShape(12.dp)
-    ) {
-        Text(if (authBusy) "ОЖИДАНИЕ ПОДТВЕРЖДЕНИЯ…" else "ВОЙТИ ЧЕРЕЗ MICROSOFT", fontWeight = FontWeight.Bold)
-    }
-    if (deviceCodePrompt != null) {
-        Surface(
-            color = Panel,
-            shape = RoundedCornerShape(12.dp),
-            modifier = Modifier.fillMaxWidth()
+        Spacer(Modifier.height(18.dp))
+        Text("ПРОФИЛЬ ИГРОКА", color = Muted, fontSize = 10.sp, letterSpacing = 1.sp)
+        OutlinedTextField(
+            value = draftPlayerName,
+            onValueChange = { candidate ->
+                if (candidate.length <= 16 && candidate.all {
+                    it == '_' || (it.code < 128 && it.isLetterOrDigit())
+                }) draftPlayerName = candidate
+            },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
+            label = { Text("Ник Minecraft") },
+            supportingText = { Text("3–16 символов: латинские буквы, цифры и _.") },
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedBorderColor = Green, focusedLabelColor = Green, cursorColor = Green
+            )
+        )
+        Spacer(Modifier.height(8.dp))
+        Button(
+            onClick = { onSavePlayerName(draftPlayerName) },
+            enabled = OfflinePlayerProfile.isValidName(draftPlayerName) && draftPlayerName != playerName,
+            modifier = Modifier.fillMaxWidth().height(48.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = Green, contentColor = Night),
+            shape = RoundedCornerShape(12.dp)
+        ) { Text("СОХРАНИТЬ НИК", fontWeight = FontWeight.Bold) }
+        Text(
+            "Офлайн-профиль подходит для одиночной игры и серверов, разрешающих офлайн-вход. Серверы с обязательной проверкой лицензии его не примут.",
+            color = Muted,
+            fontSize = 11.sp
+        )
+        Spacer(Modifier.height(18.dp))
+        FeatureCard(Icons.Default.Memory, "Память", "Настройка лимита памяти после интеграции JVM.")
+        FeatureCard(Icons.Default.Tune, "Графика", "Android EGL / OpenGL ES и проверка совместимости.")
+        FeatureCard(Icons.Default.Folder, "Игровые файлы", "Файлы хранятся во внутреннем каталоге приложения.")
+        Button(
+            onClick = onOpenGraphics,
+            modifier = Modifier.fillMaxWidth().height(50.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = Green, contentColor = Night),
+            shape = RoundedCornerShape(12.dp)
         ) {
-            Column(Modifier.padding(14.dp)) {
-                Text("КОД ДЛЯ ВХОДА", color = Muted, fontSize = 10.sp)
-                Text(
-                    deviceCodePrompt.userCode,
-                    color = Green,
-                    fontSize = 25.sp,
-                    fontWeight = FontWeight.Black,
-                    letterSpacing = 2.sp
-                )
-                Text("Открой страницу Microsoft и введи этот код. NEXOR ждёт подтверждения.", color = Color.White, fontSize = 11.sp)
-                Spacer(Modifier.height(8.dp))
-                OutlinedButton(onClick = onOpenDeviceLogin) {
-                    Text("ОТКРЫТЬ СТРАНИЦУ MICROSOFT", color = Green)
-                }
-            }
+            Icon(Icons.Default.Memory, contentDescription = null)
+            Spacer(Modifier.width(8.dp))
+            Text("ПРОВЕРИТЬ OPENGL ES", fontWeight = FontWeight.Bold)
         }
-    }
-    Text(authStatus, color = Muted, fontSize = 11.sp)
-    if (accountSession != null) {
-        OutlinedButton(
-            onClick = onSignOut,
-            modifier = Modifier.fillMaxWidth()
-        ) { Text("ВЫЙТИ И УДАЛИТЬ СОХРАНЁННУЮ СЕССИЮ") }
-    }
-    Text(
-        "Токены сохраняются в зашифрованном виде через Android Keystore. NEXOR не запрашивает пароль Microsoft. Если Minecraft Services отклонит регистрацию приложения, потребуется разрешение доступа к Minecraft API.",
-        color = Muted,
-        fontSize = 11.sp
-    )
-    Spacer(Modifier.height(18.dp))
-    Text("ОФЛАЙН-ПРОФИЛЬ", color = Muted, fontSize = 10.sp, letterSpacing = 1.sp)
-    OutlinedTextField(
-        value = draftPlayerName,
-        onValueChange = { candidate ->
-            if (candidate.length <= 16 && candidate.all {
-                it == '_' || (it.code < 128 && it.isLetterOrDigit())
-            }) draftPlayerName = candidate
-        },
-        modifier = Modifier.fillMaxWidth(),
-        singleLine = true,
-        label = { Text("Ник Minecraft") },
-        supportingText = { Text("3–16 символов: латинские буквы, цифры и _.") },
-        colors = OutlinedTextFieldDefaults.colors(
-            focusedBorderColor = Green, focusedLabelColor = Green, cursorColor = Green
-        )
-    )
-    Spacer(Modifier.height(8.dp))
-    Button(
-        onClick = { onSavePlayerName(draftPlayerName) },
-        enabled = OfflinePlayerProfile.isValidName(draftPlayerName) && draftPlayerName != playerName,
-        modifier = Modifier.fillMaxWidth().height(48.dp),
-        colors = ButtonDefaults.buttonColors(containerColor = Green, contentColor = Night),
-        shape = RoundedCornerShape(12.dp)
-    ) { Text("СОХРАНИТЬ НИК", fontWeight = FontWeight.Bold) }
-    Text(
-        "Ник хранится локально и подходит только для офлайн-профиля или серверов, разрешающих офлайн-вход. Для официального онлайн-клиента нужна подтверждённая учётная запись Minecraft.",
-        color = Muted, fontSize = 11.sp
-    )
-    Spacer(Modifier.height(18.dp))
-    FeatureCard(Icons.Default.Memory, "Память", "Настройка лимита памяти после интеграции JVM.")
-    FeatureCard(Icons.Default.Tune, "Графика", "Графический адаптер Android и профили совместимости.")
-    FeatureCard(Icons.Default.Folder, "Игровые файлы", "Файлы хранятся во внутреннем каталоге приложения.")
-    Button(
-        onClick = onOpenGraphics,
-        modifier = Modifier.fillMaxWidth().height(50.dp),
-        colors = ButtonDefaults.buttonColors(containerColor = Green, contentColor = Night),
-        shape = RoundedCornerShape(12.dp)
-    ) {
-        Icon(Icons.Default.Memory, contentDescription = null)
-        Spacer(Modifier.width(8.dp))
-        Text("ПРОВЕРИТЬ OPENGL ES", fontWeight = FontWeight.Bold)
-    }
-    FeatureCard(Icons.Default.Info, "О приложении", "NEXOR LAUNCHER · Alpha 0.9.1")
+        FeatureCard(Icons.Default.Info, "О приложении", "NEXOR LAUNCHER · Alpha 0.9.2")
     }
 }
