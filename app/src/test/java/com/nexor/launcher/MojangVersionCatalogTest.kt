@@ -48,4 +48,35 @@ class MojangVersionCatalogTest {
         assertNull(versions[2].sha1)
         assertTrue(versions.all { it.url.startsWith("https://") })
     }
+    
+    @Test
+    fun filtersEveryEraAndCanBrowseFromOldestToNewest() {
+        val versions = listOf(
+            MinecraftVersion("26.4.1", "release", "https://example.invalid/new.json", "2026-12-17T00:00:00Z"),
+            MinecraftVersion("b1.0", "old_beta", "https://example.invalid/beta.json", "2010-12-19T00:00:00Z"),
+            MinecraftVersion("rd-132211", "old_alpha", "https://example.invalid/rd.json", "2009-05-13T00:00:00Z"),
+            MinecraftVersion("24w01a", "snapshot", "https://example.invalid/snapshot.json", "2024-01-03T00:00:00Z"),
+            MinecraftVersion("a1.0.4", "old_alpha", "https://example.invalid/alpha.json", "2010-07-08T00:00:00Z")
+        )
+
+        val oldestAlpha = MojangVersionCatalog.filterVersions(
+            versions = versions,
+            query = "",
+            typeFilter = "old_alpha",
+            oldestFirst = true
+        )
+        assertEquals(listOf("rd-132211", "a1.0.4"), oldestAlpha.map { it.id })
+
+        val newestFirst = MojangVersionCatalog.filterVersions(
+            versions = versions,
+            query = "",
+            typeFilter = "all",
+            oldestFirst = false
+        )
+        assertEquals("26.4.1", newestFirst.first().id)
+        assertEquals("rd-132211", newestFirst.last().id)
+
+        val search = MojangVersionCatalog.filterVersions(versions, "rd-", "all", true)
+        assertEquals(listOf("rd-132211"), search.map { it.id })
+    }
 }
