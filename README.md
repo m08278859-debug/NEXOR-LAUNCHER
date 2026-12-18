@@ -15,9 +15,11 @@ Library OS/architecture/feature rules are evaluated for Linux ARM64. A diagnosti
 
 Legacy virtual-asset and `map_to_resources` aliases are prepared from the
 asset index. Pre-1.6 Alpha/Beta-era metadata often names the shared index
-`pre-1.6`, but legacy clients expect those aliases at
-`assets/virtual/legacy`; NEXOR now writes them to that canonical directory
-and resolves the old `${game_assets}` argument to the same location. The
+`pre-1.6`, while the 1.6.4-era shared index can be named `legacy`; both
+need virtual aliases at `assets/virtual/legacy`. NEXOR writes them to that
+canonical directory and resolves the old `${game_assets}` argument to the
+same location. The compatibility tests also include the original Classic
+`rd-132211` metadata and its non-standard RubyDung main class. The
 installer indexes object hashes first to avoid repeatedly scanning the full
 index. Asset aliases use hard links when supported and fall back to file
 copies. Downloads remain in app-private storage and are checked against
