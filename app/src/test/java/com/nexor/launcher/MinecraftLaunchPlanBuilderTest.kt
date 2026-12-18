@@ -217,6 +217,7 @@ class MinecraftLaunchPlanBuilderTest {
         )
 
         assertEquals(listOf("--username", "Nexor Tester", "--version", versionId), plan.gameArguments)
+        assertEquals(8, plan.javaMajor)
     }
     @Test
     fun usesPerLoaderInstanceDirectoryForGameDirectoryPlaceholder() {
