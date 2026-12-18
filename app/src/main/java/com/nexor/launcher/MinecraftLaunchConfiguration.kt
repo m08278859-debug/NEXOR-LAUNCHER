@@ -57,9 +57,11 @@ internal object MinecraftLaunchConfigurationBuilder {
 
         val root = gameRoot.canonicalFile
         val javaHome = runtimeHome.canonicalFile
-        check(javaHome.isDirectory && File(javaHome, "lib/server/libjvm.so").isFile) {
+        val jvmLibrary = File(javaHome, "lib/server/libjvm.so")
+        check(javaHome.isDirectory && jvmLibrary.isFile) {
             "HotSpot libjvm.so не найдена в выбранном Java runtime"
         }
+        AndroidElfVerifier.requireArm64SharedLibrary(jvmLibrary)
         check(File(javaHome, "release").isFile) {
             "В Java runtime отсутствует release metadata"
         }
@@ -80,6 +82,15 @@ internal object MinecraftLaunchConfigurationBuilder {
         val missingNative = requiredAndroidLibraries.filterNot { File(nativeDirectory, it).isFile }
         check(missingNative.isEmpty()) {
             "Не хватает Android-библиотек: ${missingNative.joinToString()}"
+        }
+        val invalidNative = requiredAndroidLibraries.mapNotNull { name ->
+            val library = File(nativeDirectory, name)
+            runCatching { AndroidElfVerifier.requireArm64SharedLibrary(library) }
+                .exceptionOrNull()
+                ?.let { "$name: ${it.message ?: "неверный ELF"}" }
+        }
+        check(invalidNative.isEmpty()) {
+            "Android backend содержит несовместимые нативные библиотеки: ${invalidNative.joinToString()}"
         }
 
         val classpath = plan.classpath.map { it.canonicalFile }.distinctBy { it.path }
