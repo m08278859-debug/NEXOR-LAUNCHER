@@ -9,6 +9,48 @@ class MinecraftInstallerLegacyArtifactTest {
     private val installer = MinecraftInstaller()
 
     @Test
+    fun routesPre16VirtualAssetsToLegacyFolderInsteadOfIndexNamedFolder() {
+        val game = org.junit.rules.TemporaryFolder().newFolder("legacy-assets")
+        val targets = installer.assetAliasTargets(
+            gameDirectory = game,
+            assetIndexId = "pre-1.6",
+            assetIndexMetadata = JSONObject(
+                """{"virtual":true,"objects":{}}"""
+            ),
+            objectKey = "icons/icon_16x16.png"
+        )
+
+        assertEquals(
+            listOf(
+                java.io.File(
+                    game,
+                    "assets/virtual/legacy/icons/icon_16x16.png"
+                ).canonicalFile
+            ),
+            targets
+        )
+        assertFalse(targets.single().path.contains("pre-1.6"))
+    }
+
+    @Test
+    fun routesMapToResourcesAssetsToSharedResourcesFolder() {
+        val game = org.junit.rules.TemporaryFolder().newFolder("mapped-assets")
+        val targets = installer.assetAliasTargets(
+            gameDirectory = game,
+            assetIndexId = "legacy",
+            assetIndexMetadata = JSONObject(
+                """{"map_to_resources":true,"objects":{}}"""
+            ),
+            objectKey = "sounds/test.ogg"
+        )
+
+        assertEquals(
+            listOf(java.io.File(game, "resources/sounds/test.ogg").canonicalFile),
+            targets
+        )
+    }
+
+    @Test
     fun resolvesExplicitLegacyArchiveExtension() {
         val artifact = installer.legacyArtifact(
             JSONObject(
