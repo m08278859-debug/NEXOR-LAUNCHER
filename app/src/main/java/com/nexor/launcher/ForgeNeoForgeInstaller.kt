@@ -40,7 +40,7 @@ object ForgeNeoForgeInstaller {
     private const val NEOFORGE_LEGACY_METADATA = "https://maven.neoforged.net/releases/net/neoforged/forge/maven-metadata.xml"
     private const val MAX_METADATA_BYTES = 4 * 1024 * 1024
     private const val MAX_INSTALLER_BYTES = 256L * 1024L * 1024L
-    private const val INSTALL_TIMEOUT_SECONDS = 20L * 60L
+    private const val INSTALL_TIMEOUT_MINUTES = 20L
     private val allowedHosts = setOf("maven.minecraftforge.net", "maven.neoforged.net")
 
     internal data class InstallerCoordinate(
@@ -210,17 +210,27 @@ object ForgeNeoForgeInstaller {
             "--installClient",
             root.absolutePath
         )
-        val process = ProcessBuilder(command)
+        val builder = ProcessBuilder(command)
             .directory(root)
             .redirectErrorStream(true)
             .redirectOutput(logFile)
-            .start()
+        builder.environment()["JAVA_HOME"] = runtimeHome.canonicalPath
+        val runtimeLibraryPath = listOf(
+            File(runtimeHome, "lib").absolutePath,
+            File(runtimeHome, "lib/server").absolutePath,
+            JavaRuntimeManager.dependencyDirectory(root, 17).absolutePath
+        ).joinToString(File.pathSeparator)
+        val inheritedLibraryPath = builder.environment()["LD_LIBRARY_PATH"].orEmpty()
+        builder.environment()["LD_LIBRARY_PATH"] = listOf(runtimeLibraryPath, inheritedLibraryPath)
+            .filter { it.isNotBlank() }
+            .joinToString(File.pathSeparator)
+        val process = builder.start()
         try {
             val startedAt = System.nanoTime()
             while (!process.waitFor(1, TimeUnit.SECONDS)) {
                 coroutineContext.ensureActive()
                 val elapsed = TimeUnit.NANOSECONDS.toMinutes(System.nanoTime() - startedAt)
-                if (elapsed >= INSTALL_TIMEOUT_SECONDS) {
+                if (elapsed >= INSTALL_TIMEOUT_MINUTES) {
                     process.destroyForcibly()
                     throw IllegalStateException("Официальный установщик ${loader.label} превысил лимит времени. Журнал: ${logFile.name}")
                 }
