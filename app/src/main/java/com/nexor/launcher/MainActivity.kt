@@ -400,7 +400,7 @@ private fun HomePage(
                     Spacer(Modifier.width(8.dp))
                     Text("ПРОВЕРЯЕМ ПЛАН…")
                 } else {
-                    Icon(Icons.Default.FactCheck, contentDescription = null)
+                    Icon(Icons.Default.CheckCircle, contentDescription = null)
                     Spacer(Modifier.width(8.dp))
                     Text("ПРОВЕРИТЬ ПОДГОТОВКУ К ЗАПУСКУ")
                 }
