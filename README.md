@@ -23,11 +23,14 @@ dependencies before opening HotSpot.
 
 The app also has an Android EGL / OpenGL ES 3 diagnostics page. It creates a
 real Android graphics context and renders a test triangle, reporting the GPU,
-GL/GLSL version and maximum texture size.
+GL/GLSL version and maximum texture size. The native JNI bridge captures the
+active EGL context, tracks surface dimensions, and accepts touch/key events in
+a bounded queue for the future window/input adapter.
 
 **Minecraft still does not launch yet.** The current JNI test proves only that
 the selected Java VM starts; the GLES page proves only that Android graphics
-work. They are not yet connected to Minecraft's LWJGL/GLFW interfaces. A
+work. Only one HotSpot VM can be active in the current app process; switching
+between Java 17 and 21 after starting a VM requires restarting the app. They are not yet connected to Minecraft's LWJGL/GLFW interfaces. A
 separate Android window/input/audio adapter and a desktop-OpenGL compatibility
 layer are still required, as well as a complete version metadata resolver,
 classpath/native-library preparation, and Microsoft/Xbox/Minecraft
