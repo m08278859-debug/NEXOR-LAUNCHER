@@ -267,7 +267,7 @@ private fun NexorApp() {
                     }
                     Spacer(Modifier.weight(1f))
                     Surface(color = Green.copy(alpha = .12f), shape = RoundedCornerShape(20.dp)) {
-                        Text("ALPHA 0.6.0", color = Green, modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        Text("ALPHA 0.7.0", color = Green, modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp), fontSize = 10.sp, fontWeight = FontWeight.Bold)
                     }
                 }
                 Spacer(Modifier.height(24.dp))
@@ -568,9 +568,75 @@ private fun ModsPage(version: String, gameDirectory: File) {
         mutableStateOf("Поиск по Modrinth и импорт JAR-файлов с устройства.")
     }
     var pendingRemoval by remember { mutableStateOf<InstalledMod?>(null) }
+    var fabricProfileId by remember(version) {
+        mutableStateOf(FabricProfileInstaller.findInstalledProfile(version, gameDirectory))
+    }
 
     fun refreshInstalled() {
         installed = ModsStore.list(gameDirectory, version, loader)
+    }
+
+    fun installFabricProfile() {
+        if (busyAction.isNotEmpty()) return
+        scope.launch {
+            busyAction = "fabric-install"
+            status = "Подготавливаем Fabric…"
+            try {
+                val result = FabricProfileInstaller.install(version, gameDirectory) { message ->
+                    withContext(Dispatchers.Main.immediate) { status = message }
+                }
+                fabricProfileId = result.profileId
+                status = "Fabric ${result.loaderVersion} установлен. Библиотек: ${result.downloadedLibraries}. Моды хранятся отдельно в профиле."
+            } catch (error: Exception) {
+                status = "Установка Fabric не выполнена: ${error.message ?: error.javaClass.simpleName}"
+            } finally {
+                busyAction = ""
+            }
+        }
+    }
+
+    fun inspectFabricProfile() {
+        val profileId = fabricProfileId ?: return
+        if (busyAction.isNotEmpty()) return
+        scope.launch {
+            busyAction = "fabric-check"
+            status = "Проверяем профиль Fabric и файлы…"
+            try {
+                val metadataFile = File(File(gameDirectory, "versions/$profileId"), "$profileId.effective.json")
+                val metadata = withContext(Dispatchers.IO) {
+                    check(metadataFile.isFile) { "Файл профиля Fabric не найден" }
+                    JSONObject(metadataFile.readText(Charsets.UTF_8))
+                }
+                val javaMajor = metadata.optJSONObject("javaVersion")?.optInt("majorVersion") ?: 8
+                check(javaMajor in JavaRuntimeManager.supportedMajors()) {
+                    "Профилю нужна Java $javaMajor; этот runtime пока не подключён."
+                }
+                check(JavaRuntimeManager.isInstalled(context.filesDir, javaMajor)) {
+                    "Сначала установи Java $javaMajor на главной странице."
+                }
+                val plan = withContext(Dispatchers.IO) {
+                    MinecraftLaunchPlanBuilder.build(
+                        versionId = profileId,
+                        metadata = metadata,
+                        gameDirectory = gameDirectory,
+                        runtimeHome = JavaRuntimeManager.runtimeHome(context.filesDir, javaMajor),
+                        instanceDirectory = File(gameDirectory, "profiles/$version/fabric")
+                    )
+                }
+                status = buildString {
+                    append("Профиль готов: ${plan.mainClass}; Java ${plan.javaMajor}; библиотек в classpath: ${plan.classpath.size}. ")
+                    append("Не хватает библиотек: ${plan.missingLibraries.size}; файлов: ${plan.missingFiles.size}; ресурсов: ${plan.missingAssetObjects}. ")
+                    if (plan.unresolvedPlaceholders.isNotEmpty()) {
+                        append("Незаполненные параметры: ${plan.unresolvedPlaceholders.joinToString(", ")}. ")
+                    }
+                    append("Это проверка конфигурации, не запуск Minecraft. Android-графический адаптер и авторизация ещё не готовы.")
+                }
+            } catch (error: Exception) {
+                status = "Профиль не готов: ${error.message ?: error.javaClass.simpleName}"
+            } finally {
+                busyAction = ""
+            }
+        }
     }
 
     val filePicker = rememberLauncherForActivityResult(
@@ -637,6 +703,45 @@ private fun ModsPage(version: String, gameDirectory: File) {
                 }
             }
         }
+        if (loader == "fabric") {
+            Spacer(Modifier.height(8.dp))
+            Button(
+                onClick = { installFabricProfile() },
+                enabled = busyAction.isEmpty(),
+                modifier = Modifier.fillMaxWidth(),
+                colors = ButtonDefaults.buttonColors(containerColor = Green, contentColor = Night)
+            ) {
+                if (busyAction == "fabric-install") {
+                    CircularProgressIndicator(modifier = Modifier.size(18.dp), color = Night, strokeWidth = 2.dp)
+                    Spacer(Modifier.width(8.dp))
+                } else {
+                    Icon(Icons.Default.Extension, contentDescription = null)
+                    Spacer(Modifier.width(8.dp))
+                }
+                Text(if (fabricProfileId == null) "УСТАНОВИТЬ FABRIC" else "ОБНОВИТЬ FABRIC ПРОФИЛЬ")
+            }
+            if (fabricProfileId != null) {
+                Text("Fabric профиль: $fabricProfileId", color = Green, fontSize = 10.sp)
+                OutlinedButton(
+                    onClick = { inspectFabricProfile() },
+                    enabled = busyAction.isEmpty(),
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Green)
+                ) {
+                    if (busyAction == "fabric-check") {
+                        CircularProgressIndicator(modifier = Modifier.size(16.dp), color = Green, strokeWidth = 2.dp)
+                        Spacer(Modifier.width(8.dp))
+                    }
+                    Text("ПРОВЕРИТЬ MODDED-ПРОФИЛЬ")
+                }
+            }
+        } else {
+            Text(
+                "Установка загрузчика $loader ещё не подключена. Эти файлы можно подготовить, но запуск профиля недоступен.",
+                color = Muted,
+                fontSize = 10.sp
+            )
+        }
         Spacer(Modifier.height(8.dp))
         OutlinedButton(
             onClick = {
@@ -699,7 +804,7 @@ private fun ModsPage(version: String, gameDirectory: File) {
             Text("НАЙТИ МОДЫ")
         }
         Text(status, color = Muted, fontSize = 11.sp, modifier = Modifier.padding(vertical = 7.dp))
-        Text("Путь: minecraft/mods/$version/$loader", color = Muted, fontSize = 10.sp)
+        Text("Путь: profiles/$version/$loader/mods", color = Muted, fontSize = 10.sp)
         Spacer(Modifier.height(8.dp))
         LazyColumn(
             modifier = Modifier.weight(1f),
@@ -817,7 +922,7 @@ private fun ModsPage(version: String, gameDirectory: File) {
             item {
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    "Важно: менеджер сохраняет и проверяет JAR, но Fabric/Forge/NeoForge/Quilt и запуск модов ещё не подключены. Пока это подготовка папок, а не работающие в игре моды.",
+                    "Важно: менеджер сохраняет и проверяет JAR, но Fabric-профиль теперь можно установить и проверить. Сам запуск Minecraft всё ещё заблокирован отсутствующим Android-графическим адаптером и авторизацией.",
                     color = Muted,
                     fontSize = 10.sp
                 )
@@ -884,5 +989,5 @@ private fun SettingsPage(onOpenGraphics: () -> Unit) {
         Spacer(Modifier.width(8.dp))
         Text("ПРОВЕРИТЬ OPENGL ES", fontWeight = FontWeight.Bold)
     }
-    FeatureCard(Icons.Default.Info, "О приложении", "NEXOR LAUNCHER · Alpha 0.6.0")
+    FeatureCard(Icons.Default.Info, "О приложении", "NEXOR LAUNCHER · Alpha 0.7.0")
 }
