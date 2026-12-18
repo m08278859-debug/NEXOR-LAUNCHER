@@ -17,7 +17,7 @@ class QuiltProfileInstallerTest {
             QuiltProfileInstaller.mavenPath("org.quiltmc:quilt-mappings:1.20.1+build.2")
         )
         assertEquals(
-            "example/library/1.2/library-1.2-client.jar",
+            "example/library/library/1.2/library-1.2-client.jar",
             QuiltProfileInstaller.mavenPath("example.library:library:1.2:client")
         )
     }
@@ -25,7 +25,7 @@ class QuiltProfileInstallerTest {
     @Test
     fun supportsExplicitArtifactExtensions() {
         assertEquals(
-            "example/library/1.2/library-1.2.pom",
+            "example/library/library/1.2/library-1.2.pom",
             QuiltProfileInstaller.mavenPath("example.library:library:1.2@pom")
         )
     }
