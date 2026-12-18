@@ -194,7 +194,7 @@ class MinecraftLaunchPlanBuilderTest {
               "mainClass":"net.fabricmc.loader.impl.launch.knot.KnotClient",
               "arguments":{
                 "jvm":["-Xmx2G"],
-                "game":["--gameDir","${']
+                "game":["--gameDir","\${game_directory}"]
               }
             }
             """.trimIndent()
