@@ -895,7 +895,7 @@ private fun ModsPage(version: String, gameDirectory: File) {
                                             ModrinthApi.downloadAndInstall(project, gameDirectory, version, loader)
                                         }
                                         refreshInstalled()
-                                        status = "Установлен ${result.file.name}; SHA-512 проверен."
+                                        status = "Установлен ${result.rootMod.file.name}; SHA-512 проверен. Вместе с обязательными зависимостями установлено файлов: ${result.installedMods.size}."
                                     } catch (error: Exception) {
                                         status = "Не удалось скачать мод: ${error.message ?: error.javaClass.simpleName}"
                                     } finally {
