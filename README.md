@@ -62,9 +62,9 @@ restarting the app. These missing pieces prevent an honest claim of Minecraft
 launch.
 
 Runtime selection follows each version's `javaVersion.majorVersion` metadata.
-Old releases without that field default to Java 8; Java 16 requirements use
-the newer Java 17 runtime; Java 17, 21 and 25 requirements select their
-matching runtimes. This covers the historical Java requirement boundaries
+Old releases without that field default to Java 8; Java 16/17 requirements use
+Java 17; Java 18–21 requirements use Java 21; Java 22–25 requirements use
+Java 25. This covers the historical Java requirement boundaries
 through current Java 25 releases, but does not make every version playable:
 each exact version still needs a compatible Android graphics/audio backend,
 and its metadata and game launch must be validated.
