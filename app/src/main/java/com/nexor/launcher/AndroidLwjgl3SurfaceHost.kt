@@ -53,6 +53,7 @@ internal class AndroidLwjgl3SurfaceHost(
 
         override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
             input.setActionKey(keyCode, true)
+            input.recordCharacter(event.unicodeChar)
             return true
         }
 
