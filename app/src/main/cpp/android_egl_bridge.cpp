@@ -3,13 +3,8 @@
 #include <cstdint>
 
 namespace {
-jlong asLong(EGLDisplay value) {
-    return static_cast<jlong>(reinterpret_cast<uintptr_t>(value));
-}
-jlong asLong(EGLContext value) {
-    return static_cast<jlong>(reinterpret_cast<uintptr_t>(value));
-}
-jlong asLong(EGLSurface value) {
+template <typename T>
+jlong asLong(T value) {
     return static_cast<jlong>(reinterpret_cast<uintptr_t>(value));
 }
 }
