@@ -120,3 +120,35 @@ The build verifies the release APK checksum before extracting the shared
 library. MobileGlues is loaded separately as the OpenGL/EGL provider; it is
 not linked statically into NEXOR. Upstream source and replacement rights are
 retained under LGPL 2.1.
+
+
+## LWJGL 3.3.1 Android ARM64 natives
+
+- Project: https://github.com/LWJGL/lwjgl3
+- Source tag: 3.3.1, commit `ad602750ad87939276d1889b28a757061e90715b`.
+- License: LWJGL BSD 3-Clause.
+- License text: [licenses/LWJGL-3.3.1-BSD.txt](licenses/LWJGL-3.3.1-BSD.txt).
+- Android build helper: https://github.com/IzumiTonata/lwjgl3-android at commit
+  `5a157e0d2a33b215aa84458afe879177bc3ba322`. It compiles upstream LWJGL
+  3.3.1 for Android ARM64 and applies its documented libffi compatibility patch.
+- The helper's GLFW link stub is replaced by the NEXOR Android EGL GLFW shim.
+
+The Android build packages the LWJGL core JNI, OpenGL, STB and FreeType shared
+libraries. The GLFW API library and OpenAL provider are built separately as
+described below.
+
+## libffi 3.4.6
+
+- Project: https://github.com/libffi/libffi
+- Version: 3.4.6.
+- License: MIT.
+- License text: [licenses/libffi-MIT.txt](licenses/libffi-MIT.txt).
+
+## FreeType 2.13.3
+
+- Project: https://github.com/freetype/freetype
+- Version: 2.13.3.
+- License: FreeType License 2.0 (FTL).
+- License text: [licenses/FreeType-2.13.3-FTL.txt](licenses/FreeType-2.13.3-FTL.txt).
+- Acknowledgement: Portions of this software are copyright © 2023 The FreeType
+  Project (www.freetype.org). All rights reserved.
