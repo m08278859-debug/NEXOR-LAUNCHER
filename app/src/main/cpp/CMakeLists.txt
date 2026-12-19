@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22.1)
-project(nexor_jvmbridge LANGUAGES CXX)
+project(nexor_jvmbridge LANGUAGES C CXX)
 
 include(FetchContent)
 
@@ -26,7 +26,23 @@ FetchContent_Declare(
 )
 FetchContent_MakeAvailable(openal_soft)
 
-add_library(nexor_jvmbridge SHARED jvm_bridge.cpp android_egl_bridge.cpp android_openal_bridge.cpp)
+# Android implementation of the GLFW 3 window/input API used by LWJGL 3.
+# The source is based on Mobilix's EGL-only GLFW subset; all OSMesa/Pojav
+# conditional code was excluded. See README and THIRD_PARTY_NOTICES.
+add_library(glfw SHARED android_glfw.c)
+set_target_properties(glfw PROPERTIES C_STANDARD 99 C_STANDARD_REQUIRED ON)
+target_compile_options(glfw PRIVATE -fvisibility=hidden)
+find_library(glfw-log-lib log)
+find_library(glfw-egl-lib EGL)
+find_library(glfw-android-lib android)
+target_link_libraries(glfw PRIVATE ${glfw-log-lib} ${glfw-egl-lib} ${glfw-android-lib} ${CMAKE_DL_LIBS})
+
+add_library(nexor_jvmbridge SHARED
+    jvm_bridge.cpp
+    android_egl_bridge.cpp
+    android_openal_bridge.cpp
+    android_glfw_bridge.cpp
+)
 target_compile_features(nexor_jvmbridge PRIVATE cxx_std_17)
 
 find_library(log-lib log)
@@ -36,6 +52,7 @@ target_link_libraries(
     nexor_jvmbridge
     PRIVATE
     OpenAL::OpenAL
+    glfw
     ${log-lib}
     ${egl-lib}
     ${android-lib}
