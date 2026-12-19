@@ -33,6 +33,33 @@ fi
 
 git -C "$WORK_ROOT/source/lwjgl3" apply "$WORK_ROOT/source/lwjgl3-libffi-android.patch"
 
+# Generate the official LWJGL 3.3.1 JNI wrappers for GLFW and OpenAL.
+# The Android-specific C implementations below provide the platform APIs;
+# these generated JNI entry points are what Minecraft's official LWJGL JARs call.
+if ! command -v ant >/dev/null; then
+  echo "Apache Ant is required to generate LWJGL JNI bindings." >&2
+  exit 2
+fi
+export LWJGL_BUILD_ARCH=arm64
+cd "$WORK_ROOT/source/lwjgl3"
+ANT_FLAGS=()
+for binding in assimp bgfx cuda egl jawt jemalloc libdivide llvm lmdb lz4 meow meshoptimizer nanovg nfd nuklear odbc opengl opengles opencl openvr openxr opus par remotery rpmalloc shaderc spvc sse stb tinyexr tinyfd tootle vma vulkan xxhash yoga zstd; do
+  ANT_FLAGS+=("-Dbinding.$binding=false")
+done
+ANT_FLAGS+=("-Dbinding.glfw=true" "-Dbinding.openal=true")
+ant "${ANT_FLAGS[@]}" compile-templates generate
+
+GENERATED_ROOT="$ROOT/app/src/main/cpp/lwjgl-generated"
+rm -rf "$GENERATED_ROOT"
+mkdir -p "$GENERATED_ROOT/glfw" "$GENERATED_ROOT/openal" "$GENERATED_ROOT/core"
+cp -R modules/lwjgl/glfw/src/generated/c/. "$GENERATED_ROOT/glfw/"
+cp -R modules/lwjgl/openal/src/generated/c/. "$GENERATED_ROOT/openal/"
+cp -R modules/lwjgl/core/src/main/c/. "$GENERATED_ROOT/core/"
+test -n "$(find "$GENERATED_ROOT/glfw" -type f -name '*.c' -print -quit)"
+test -n "$(find "$GENERATED_ROOT/openal" -type f -name '*.c' -print -quit)"
+
+cd "$WORK_ROOT/source"
+
 # Keep CI output to the supported ARM64 ABI for NEXOR; the upstream helper
 # defaults to 3 ABIs. The source/JNI implementation itself remains upstream.
 sed -i 's/^ABIS=.*/ABIS=("arm64-v8a")/' "$WORK_ROOT/source/build.sh"
