@@ -11,7 +11,7 @@ internal data class MinecraftLaunchConfiguration(
     val windowingBackend: MinecraftWindowingBackend,
     val workingDirectory: File,
     val nativeLibraryDirectory: File,
-    val launcherNativeLibraryDirectory: File?,
+    val launcherNativeLibraryDirectory: File? = null,
     val mainClass: String,
     val classpath: List<File>,
     val jvmArguments: List<String>,
