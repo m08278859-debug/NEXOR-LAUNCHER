@@ -1,0 +1,10 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -27,2 +27,6 @@
+ target_compile_definitions(lwjgl PRIVATE LWJGL_LINUX)
++# Android resolves these generated JNI entry points via the dynamic linker.
++# Preserve them in .dynsym through the native build and APK symbol stripping.
++target_compile_options(lwjgl PRIVATE -fvisibility=default)
++target_link_options(lwjgl PRIVATE "-Wl,--export-dynamic-symbol=Java_org_lwjgl_system_JNI_*")
+ target_link_libraries(lwjgl ffi log dl)

@@ -1,0 +1,85 @@
+name: Android build
+
+concurrency:
+  group: android-${{ github.event.pull_request.head.ref || github.ref_name }}
+  cancel-in-progress: true
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Install Android NDK and CMake
+        shell: bash
+        run: |
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          SDKMANAGER="$(find "$SDK_ROOT/cmdline-tools" -type f -name sdkmanager | sort -V | tail -n 1)"
+          test -n "$SDKMANAGER"
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+          NDK_DIR="$SDK_ROOT/ndk/28.2.13676358"
+          CMAKE_BIN="$SDK_ROOT/cmake/3.22.1/bin/cmake"
+          for attempt in 1 2 3; do
+            echo "Installing Android NDK and CMake (attempt $attempt/3)"
+            if "$SDKMANAGER" --sdk_root="$SDK_ROOT" --install "ndk;28.2.13676358" "cmake;3.22.1" \
+              && test -x "$NDK_DIR/toolchains/llvm/prebuilt/linux-x86_64/bin/clang" \
+              && test -x "$CMAKE_BIN"; then
+              echo "Android NDK and CMake verified."
+              exit 0
+            fi
+            echo "SDK package install was incomplete; clearing partial archives before retry."
+            rm -rf "$NDK_DIR" "$SDK_ROOT/.temp"
+          done
+          echo "Android NDK installation failed after three attempts." >&2
+          exit 1
+      - name: Add pinned MobileGlues OpenGL ES provider (ARM64)
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK=/tmp/MobileGlues_2.0.1.1.apk
+          URL=https://github.com/MobileGL-Dev/MobileGlues-release/releases/download/V2.0.1.1/MobileGlues_2.0.1.1.apk
+          curl --fail --location --retry 3 "$URL" --output "$APK"
+          echo "63dce6e928b4089f3efcac972bd930efe508fa7ea9ca8ead5d6900bcbd6f76a0  $APK" | sha256sum --check
+          mkdir -p app/src/main/jniLibs/arm64-v8a
+          unzip -p "$APK" lib/arm64-v8a/libmobileglues.so > app/src/main/jniLibs/arm64-v8a/libmobileglues.so
+          test -s app/src/main/jniLibs/arm64-v8a/libmobileglues.so
+          NDK="$ANDROID_SDK_ROOT/ndk/28.2.13676358"
+          "$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf" -h app/src/main/jniLibs/arm64-v8a/libmobileglues.so | grep -q AArch64
+      - name: Install LWJGL native build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build autoconf automake libtool
+      - name: Build LWJGL 3.3.1 Android ARM64 natives
+        env:
+          ANDROID_NDK: ${{ env.ANDROID_SDK_ROOT }}/ndk/28.2.13676358
+        run: bash scripts/build-lwjgl3-android.sh
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+      - name: Run unit tests
+        run: gradle --no-daemon :app:testDebugUnitTest
+      - name: Build debug APK
+        run: gradle --no-daemon :app:assembleDebug
+      - name: Verify packaged Android LWJGL JNI backends
+        env:
+          ANDROID_NDK: ${{ env.ANDROID_SDK_ROOT }}/ndk/28.2.13676358
+        run: bash scripts/verify-android-lwjgl-apk.sh
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: nexor-launcher-debug
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
