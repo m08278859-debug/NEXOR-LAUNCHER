@@ -81,7 +81,7 @@ fun GameSurfacePage(
             },
             touchSink = { _, _, _, _ -> },
             mouseMoveSink = { dx, dy, _, _ ->
-                gameSession?.sendInput("MOVE|$dx|$dy")
+                gameSession?.sendInput("MOVE|$dx|$dy|$x|$y")
             },
             mouseButtonSink = { button, action, x, y ->
                 gameSession?.sendInput("MOUSE|$button|$action|$x|$y")
