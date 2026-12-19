@@ -27,7 +27,7 @@ object ModpackStore {
         val cleanName = name.trim().replace(Regex("\\s+"), " ").take(48)
         require(cleanName.isNotBlank()) { "Укажи название сборки" }
         require(cleanName != "." && cleanName != ".." &&
-            !cleanName.contains('/') && !cleanName.contains('\\\\')
+            !cleanName.contains('/') && !cleanName.contains('\\')
         ) { "Название сборки не должно содержать пути к папкам" }
         require(minecraftVersion.matches(Regex("[A-Za-z0-9._-]{1,80}"))) {
             "Недопустимая версия Minecraft"
