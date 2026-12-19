@@ -281,6 +281,7 @@ private fun NexorApp() {
                                         Page.MODS -> Icons.Default.Extension
                                         Page.SETTINGS -> Icons.Default.Settings
                                         Page.GRAPHICS_TEST -> Icons.Default.Memory
+                                        Page.GAME_SURFACE -> Icons.Default.Gamepad
                                     },
                                     contentDescription = item.label
                                 )
