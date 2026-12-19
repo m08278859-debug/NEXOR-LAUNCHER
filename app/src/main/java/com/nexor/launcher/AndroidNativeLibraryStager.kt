@@ -44,6 +44,14 @@ internal object AndroidNativeLibraryStager {
             AndroidElfVerifier.requireArm64SharedLibrary(source)
 
             if (name in processSharedLibraries) {
+                // Remove stale copies from earlier launcher builds so neither
+                // LWJGL nor the dynamic linker can select a second instance.
+                val staleCopy = File(targetRoot, name)
+                if (staleCopy.exists()) {
+                    check(staleCopy.delete()) {
+                        "Не удалось удалить старую копию общей библиотеки $name"
+                    }
+                }
                 // LWJGL must load the exact same absolute path already loaded
                 // as a dependency of libnexor_jvmbridge.so.
                 return@map source
