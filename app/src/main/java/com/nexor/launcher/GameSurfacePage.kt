@@ -22,6 +22,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -68,35 +69,35 @@ fun GameSurfacePage(
     var providerInfo by remember { mutableStateOf("Проверяем MobileGlues…") }
     var surfaceReady by remember { mutableStateOf(false) }
     var providerReady by remember { mutableStateOf(false) }
-    var launchStatus by remember { mutableStateOf(AndroidMinecraftBackendRegistry.embeddedJvmLaunchBlockReason) }
+    var launchStatus by remember { mutableStateOf("Ожидаем готовности Android-графики…") }
     var preparing by remember { mutableStateOf(false) }
     var gameStarted by remember { mutableStateOf(false) }
+    var gameSession by remember { mutableStateOf<AndroidGameProcessSession?>(null) }
+    var sharedFramebuffer by remember { mutableStateOf<SharedGameFrameBuffer?>(null)
 
     val gameInput = remember(context) {
         AndroidGameInputAdapter(
             keySink = { keyCode, action ->
-                runCatching { JavaRuntimeBridge.pushKeyEvent(keyCode, action) }
+                gameSession?.sendInput("KEY|$keyCode|$action")
             },
-            touchSink = { action, x, y, pointerId ->
-                runCatching { JavaRuntimeBridge.pushTouchEvent(action, x, y, pointerId) }
-            },
-            mouseMoveSink = { dx, dy, x, y ->
-                runCatching { JavaRuntimeBridge.pushMouseMotionEvent(dx, dy, x, y) }
+            touchSink = { _, _, _, _ -> },
+            mouseMoveSink = { dx, dy, _, _ ->
+                gameSession?.sendInput("MOVE|$dx|$dy")
             },
             mouseButtonSink = { button, action, x, y ->
-                runCatching { JavaRuntimeBridge.pushMouseButtonEvent(button, action, x, y) }
+                gameSession?.sendInput("MOUSE|$button|$action|$x|$y")
             },
             scrollSink = { horizontal, vertical ->
-                runCatching { JavaRuntimeBridge.pushScrollEvent(horizontal, vertical) }
+                gameSession?.sendInput("SCROLL|$horizontal|$vertical")
             },
             characterSink = { codePoint ->
-                runCatching { JavaRuntimeBridge.pushCharacterEvent(codePoint) }
+                gameSession?.sendInput("CHAR|$codePoint")
             }
         )
     }
 
-    val gameFrame = remember(context, gameInput) {
-        val surfaceView = AndroidGameSurfaceView(
+    val gameSurface = remember(context, gameInput) {
+        AndroidGameSurfaceView(
             context,
             gameInput,
             onStatus = { message ->
@@ -104,10 +105,13 @@ fun GameSurfacePage(
                 surfaceReady = message.startsWith("OK:")
             }
         )
+    }
+
+    val gameFrame = remember(context, gameInput, gameSurface) {
         val controls = AndroidVirtualGamepadView(context, gameInput)
         FrameLayout(context).apply {
             addView(
-                surfaceView,
+                gameSurface,
                 FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.MATCH_PARENT
@@ -128,14 +132,20 @@ fun GameSurfacePage(
         providerInfo = withContext(Dispatchers.IO) {
             val library = File(context.applicationInfo.nativeLibraryDir, "libmobileglues.so")
             if (!library.isFile) {
-                "ERROR: MobileGlues не включён в эту сборку APK."
+                "ERROR: MobileGlues не извлечён из APK в nativeLibraryDir."
             } else {
-                runCatching {
-                    JavaRuntimeBridge.prepareAndroidGameGraphics(library.absolutePath)
-                }.getOrElse { "ERROR: ${it.message ?: it.javaClass.simpleName}" }
+                "OK: MobileGlues найден; отдельная JVM загрузит его при создании EGL pbuffer."
             }
         }
         providerReady = providerInfo.startsWith("OK:")
+    }
+
+    DisposableEffect(gameSession, sharedFramebuffer) {
+        onDispose {
+            gameSurface.stopFrameStreaming()
+            gameSession?.stop()
+            sharedFramebuffer?.close()
+        }
     }
 
     fun launchMinecraft() {
@@ -256,7 +266,7 @@ fun GameSurfacePage(
                 check(plan.windowingBackend == MinecraftWindowingBackend.GLFW) {
                     "Для этой версии выбран backend ${plan.windowingBackend.displayName}; сейчас подключён только LWJGL 3 / GLFW."
                 }
-                val prepared = MinecraftLaunchBackend.prepare(
+                val configuration = MinecraftLaunchBackend.prepare(
                     plan = plan,
                     runtimeHome = JavaRuntimeManager.runtimeHome(context.filesDir, runtimeMajor),
                     gameRoot = gameDirectory,
@@ -267,16 +277,38 @@ fun GameSurfacePage(
                     ),
                     launcherNativeLibraryDirectory = File(context.applicationInfo.nativeLibraryDir)
                 )
-                preparing = false
-                gameStarted = true
-                launchStatus = "JVM запущена. Если драйвер совместим, появится меню Minecraft…"
-
-                // Minecraft's GLFW window/context is created on this dedicated
-                // thread. ANativeWindow was attached before the button was enabled.
-                val result = withContext(Dispatchers.IO) {
-                    EmbeddedMinecraftLauncher.runOnCurrentThread(prepared)
+                launchStatus = "Создаём отдельную JVM и канал вывода кадров…"
+                val (session, framebuffer) = withContext(Dispatchers.IO) {
+                    AndroidGameProcessSession.start(
+                        configuration,
+                        context.filesDir,
+                        File(context.applicationInfo.nativeLibraryDir)
+                    )
                 }
-                launchStatus = result
+                sharedFramebuffer = framebuffer
+                gameSession = session
+                gameSurface.startFrameStreaming(framebuffer)
+                session.startMonitoring(
+                    scope = scope,
+                    onMessage = { message ->
+                        scope.launch { launchStatus = message.take(500) }
+                    },
+                    onExit = { exitCode ->
+                        scope.launch {
+                            gameStarted = false
+                            preparing = false
+                            launchStatus = if (exitCode == 0) {
+                                "Игровой процесс завершился."
+                            } else {
+                                "Игровой процесс завершился с кодом $exitCode. Смотри журнал выше."
+                            }
+                            gameSession = null
+                        }
+                    }
+                )
+                gameStarted = true
+                preparing = false
+                launchStatus = "Отдельная HotSpot JVM запущена; ждём окно GLFW и первые кадры…"
             } catch (error: Exception) {
                 launchStatus = "Не удалось запустить Minecraft: ${error.message ?: error.javaClass.simpleName}"
                 gameStarted = false
@@ -352,7 +384,7 @@ fun GameSurfacePage(
         Button(
             onClick = { launchMinecraft() },
             enabled = surfaceReady && providerReady && !preparing && !gameStarted &&
-                AndroidMinecraftBackendRegistry.embeddedJvmLaunchSupported,
+                AndroidMinecraftBackendRegistry.separateGameProcessSupported,
             modifier = Modifier.fillMaxWidth().height(54.dp),
             colors = ButtonDefaults.buttonColors(
                 containerColor = GameSurfaceGreen,
@@ -366,7 +398,7 @@ fun GameSurfacePage(
                 when {
                     preparing -> "ПОДГОТОВКА…"
                     gameStarted -> "СЕАНС ЗАПУЩЕН"
-                    !AndroidMinecraftBackendRegistry.embeddedJvmLaunchSupported -> "НУЖЕН ОТДЕЛЬНЫЙ ИГРОВОЙ ПРОЦЕСС"
+                    !AndroidMinecraftBackendRegistry.separateGameProcessSupported -> "ИГРОВОЙ ПРОЦЕСС НЕДОСТУПЕН"
                     else -> "ЗАПУСТИТЬ MINECRAFT"
                 },
                 fontWeight = FontWeight.Bold
@@ -374,7 +406,7 @@ fun GameSurfacePage(
         }
 
         Text(
-            "Текущий встроенный запуск отключён: Android уже использует ART и не разрешает запуск второй JVM в том же процессе. Требуется отдельный игровой процесс и передача изображения/ввода.",
+            "Minecraft работает в отдельной HotSpot JVM. Кадры выводятся через общий EGL framebuffer, управление передаётся по локальному IPC. На отдельных устройствах возможны ограничения MobileGlues или запуска bin/java.",
             color = GameSurfaceMuted,
             fontSize = 10.sp
         )
