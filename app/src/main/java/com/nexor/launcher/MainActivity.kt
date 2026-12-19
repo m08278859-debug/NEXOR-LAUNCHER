@@ -207,7 +207,8 @@ private fun NexorApp() {
                             plan = plan,
                             runtimeHome = JavaRuntimeManager.runtimeHome(context.filesDir, runtimeMajorForGame),
                             gameRoot = gameDirectory,
-                            nativeLibraryDirectory = File(gameDirectory, "native/android-arm64")
+                            nativeLibraryDirectory = File(gameDirectory, "native/android-arm64"),
+                            launcherNativeLibraryDirectory = File(context.applicationInfo.nativeLibraryDir)
                         )
                     }
                 }
