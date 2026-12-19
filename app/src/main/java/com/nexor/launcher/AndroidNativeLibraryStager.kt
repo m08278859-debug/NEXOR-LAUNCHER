@@ -3,11 +3,16 @@ package com.nexor.launcher
 import java.io.File
 
 /**
- * Stages the launcher-owned ARM64 graphics/audio libraries beside the
- * version-specific Minecraft natives. LWJGL uses absolute library paths
- * configured in the JVM options, so its dependencies resolve from one folder.
+ * Stages ARM64 LWJGL libraries beside the version-specific Minecraft natives.
+ * GLFW and OpenAL stay in Android's nativeLibraryDir because the app JNI bridge
+ * already loads them; Minecraft must reuse those same process-wide instances.
  */
 internal object AndroidNativeLibraryStager {
+    // These two libraries are also DT_NEEDED dependencies of the app's JNI
+    // bridge. Keep one process-wide instance so the Surface/EGL state and
+    // OpenAL device state are shared with Minecraft's LWJGL loader.
+    private val processSharedLibraries = setOf("libglfw.so", "libopenal.so")
+
     val requiredLibraries = listOf(
         "liblwjgl.so",
         "liblwjgl_opengl.so",
@@ -37,6 +42,12 @@ internal object AndroidNativeLibraryStager {
                 "В APK отсутствует обязательная ARM64-библиотека $name"
             }
             AndroidElfVerifier.requireArm64SharedLibrary(source)
+
+            if (name in processSharedLibraries) {
+                // LWJGL must load the exact same absolute path already loaded
+                // as a dependency of libnexor_jvmbridge.so.
+                return@map source
+            }
 
             val destination = File(targetRoot, name).canonicalFile
             require(destination.parentFile == targetRoot) {
