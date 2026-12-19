@@ -70,6 +70,7 @@ private enum class ModsSection(val label: String) {
 private fun NexorApp() {
     var page by remember { mutableStateOf(Page.HOME) }
     var selectedVersion by remember { mutableStateOf("1.20.1") }
+    var selectedModpackForLaunch by remember { mutableStateOf<ModpackProfile?>(null) }
     var versions by remember { mutableStateOf(emptyList<MinecraftVersion>()) }
     var installedVersions by remember { mutableStateOf(emptyList<String>()) }
     var catalogLoading by remember { mutableStateOf(true) }
@@ -341,8 +342,9 @@ private fun NexorApp() {
                         planStatus = planStatus,
                         planChecking = planChecking,
                         onInspectLaunchPlan = { inspectLaunchPlan() },
-                        onLaunch = { page = Page.GAME_SURFACE },
+                        onLaunch = { selectedModpackForLaunch = null; page = Page.GAME_SURFACE },
                         onPlayVersion = { id ->
+                            selectedModpackForLaunch = null
                             selectedVersion = id
                             page = Page.GAME_SURFACE
                         },
@@ -374,7 +376,12 @@ private fun NexorApp() {
                         defaultVersion = selectedVersion,
                         versions = versions,
                         gameDirectory = File(context.filesDir, "minecraft"),
-                        playerName = playerName
+                        playerName = playerName,
+                        onPlayPack = { pack ->
+                            selectedModpackForLaunch = pack
+                            selectedVersion = pack.minecraftVersion
+                            page = Page.GAME_SURFACE
+                        }
                     )
                     Page.SETTINGS -> SettingsPage(
                         playerName = playerName,
@@ -390,7 +397,11 @@ private fun NexorApp() {
                     Page.GAME_SURFACE -> GameSurfacePage(
                         version = selectedVersion,
                         playerName = playerName,
-                        onBack = { page = Page.HOME }
+                        modpack = selectedModpackForLaunch,
+                        onBack = {
+                            page = if (selectedModpackForLaunch != null) Page.MODS else Page.HOME
+                            selectedModpackForLaunch = null
+                        }
                     )
                 }
                 Spacer(Modifier.height(18.dp))
@@ -726,7 +737,8 @@ private fun ModsPage(
     defaultVersion: String,
     versions: List<MinecraftVersion>,
     gameDirectory: File,
-    playerName: String
+    playerName: String,
+    onPlayPack: (ModpackProfile) -> Unit
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -1143,11 +1155,14 @@ private fun ModsPage(
                                     Text(pack.name, fontWeight = FontWeight.Bold)
                                     Text("Minecraft ${pack.minecraftVersion} · ${pack.loader.uppercase()}", color = Muted, fontSize = 10.sp)
                                 }
-                                Button(
-                                    onClick = { activePack = pack },
-                                    colors = ButtonDefaults.buttonColors(containerColor = Green, contentColor = Night),
-                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
-                                ) { Text("Открыть") }
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    TextButton(onClick = { activePack = pack }) { Text("Моды") }
+                                    Button(
+                                        onClick = { onPlayPack(pack) },
+                                        colors = ButtonDefaults.buttonColors(containerColor = Green, contentColor = Night),
+                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+                                    ) { Text("Играть") }
+                                }
                             }
                         }
                     }
