@@ -26,6 +26,16 @@ internal data class AndroidBackendReport(
 }
 
 internal object AndroidMinecraftBackendRegistry {
+    /**
+     * Android application processes already run ART. Android supports only one
+     * Java VM per process, so an embedded HotSpot VM cannot be started here.
+     * Keep the game launch gate closed until a separate-process renderer/IPC
+     * host exists.
+     */
+    const val embeddedJvmLaunchSupported = false
+    const val embeddedJvmLaunchBlockReason =
+        "Запуск HotSpot внутри Android-приложения невозможен: процесс уже использует ART, а Android разрешает только одну JVM на процесс. Для Minecraft нужен отдельный игровой процесс с передачей изображения и ввода; он ещё не реализован."
+
     fun inspect(
         backend: MinecraftWindowingBackend,
         nativeLibraryDirectory: File,
@@ -84,14 +94,15 @@ internal object AndroidMinecraftBackendRegistry {
         // MobileGlues GL provider and OpenAL Soft provider are now part of the
         // ARM64 backend. Missing/invalid files still keep the capability closed.
         // Physical-device launch validation remains a separate release gate.
-        val implemented = backend == MinecraftWindowingBackend.GLFW
+        val implemented = backend == MinecraftWindowingBackend.GLFW &&
+            embeddedJvmLaunchSupported
         val message = when {
             backend == MinecraftWindowingBackend.UNKNOWN ->
                 "Не удалось определить графический API игры."
             backend == MinecraftWindowingBackend.LEGACY_LWJGL2 ->
                 "Android-адаптер LWJGL 2 (окно, OpenGL, ввод и звук) ещё не реализован."
             backend == MinecraftWindowingBackend.GLFW ->
-                "Android GLFW/EGL, LWJGL 3.3.1, MobileGlues и OpenAL Soft подключены. Первый запуск остаётся экспериментальным до проверки на устройстве."
+                embeddedJvmLaunchBlockReason
             backend == MinecraftWindowingBackend.SDL3 ->
                 "SDL3 Android glue, Vulkan/OpenGL, ввод и звук ещё не интегрированы."
             else -> "Android-графический backend недоступен."
@@ -146,6 +157,9 @@ internal object MinecraftLaunchBackend {
         dependencyDirectory: File,
         launcherNativeLibraryDirectory: File? = null
     ): PreparedMinecraftLaunch {
+        check(AndroidMinecraftBackendRegistry.embeddedJvmLaunchSupported) {
+            AndroidMinecraftBackendRegistry.embeddedJvmLaunchBlockReason
+        }
         // Stage the APK-owned native bundle before evaluating the backend report.
         // The configuration builder repeats this idempotently for preflight flows.
         if (plan.windowingBackend == MinecraftWindowingBackend.GLFW) {
