@@ -1116,6 +1116,7 @@ private fun ModsPage(
                     }
                     status = "Добавлен ${imported.file.name}. JAR-архив проверен."
                     refreshInstalled()
+                    section = ModsSection.INSTALLED
                 } catch (error: Exception) {
                     status = "Импорт не выполнен: ${error.message ?: error.javaClass.simpleName}"
                 } finally {
