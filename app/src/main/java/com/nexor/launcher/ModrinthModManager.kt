@@ -19,7 +19,8 @@ data class ModrinthProject(
     val description: String,
     val author: String,
     val downloads: Long,
-    val slug: String
+    val slug: String,
+    val iconUrl: String = ""
 )
 
 data class InstalledMod(
@@ -206,7 +207,8 @@ object ModrinthApi {
                         description = hit.optString("description"),
                         author = hit.optString("author"),
                         downloads = hit.optLong("downloads"),
-                        slug = hit.optString("slug")
+                        slug = hit.optString("slug"),
+                        iconUrl = hit.optString("icon_url")
                     )
                 )
             }
