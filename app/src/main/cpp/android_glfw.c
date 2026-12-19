@@ -39,7 +39,7 @@ static __typeof__(&eglGetProcAddress) pf_eglGetProcAddress = &eglGetProcAddress;
 static __typeof__(&eglGetCurrentContext) pf_eglGetCurrentContext = &eglGetCurrentContext;
 static __typeof__(&eglSwapInterval) pf_eglSwapInterval = &eglSwapInterval;
 static __typeof__(&eglSwapBuffers) pf_eglSwapBuffers = &eglSwapBuffers;
-static __typeof__(&eglCreatePbufferSurface) pf_eglCreatePbufferSurface = &eglCreatePbufferSurface;
+static __typeof__(&eglCreatePbufferSurface) pf_eglCreatePbufferSurface = NULL;
 #define eglGetDisplay pf_eglGetDisplay
 #define eglInitialize pf_eglInitialize
 #define eglChooseConfig pf_eglChooseConfig
@@ -68,7 +68,8 @@ static void egl_use_mg(void* lib) {
     { void* q = dlsym(lib, "eglGetCurrentContext"); if (q) { pf_eglGetCurrentContext = q; n++; } }
     { void* q = dlsym(lib, "eglSwapInterval"); if (q) { pf_eglSwapInterval = q; n++; } }
     { void* q = dlsym(lib, "eglSwapBuffers"); if (q) { pf_eglSwapBuffers = q; n++; } }
-    fprintf(stderr, "[NEXOR] ANGLE: EGL через MobileGlues, функций %d из 13\n", n); fflush(stderr);
+    { void* q = dlsym(lib, "eglCreatePbufferSurface"); if (q) { pf_eglCreatePbufferSurface = q; n++; } }
+    fprintf(stderr, "[NEXOR] ANGLE: EGL через MobileGlues, функций %d из 14\n", n); fflush(stderr);
 }
 
 typedef struct { int width, height, redBits, greenBits, blueBits, refreshRate; } VidMode;
