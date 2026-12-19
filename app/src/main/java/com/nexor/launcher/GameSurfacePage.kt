@@ -48,6 +48,11 @@ private val GameSurfaceMuted = Color(0xFF9BAAA3)
 private val GameSurfaceGreen = Color(0xFF55E39A)
 private val GameSurfaceRed = Color(0xFFFF7777)
 
+private data class ActiveGameSession(
+    val session: AndroidGameProcessSession,
+    val framebuffer: SharedGameFrameBuffer
+)
+
 /**
  * Experimental Minecraft session host.
  *
@@ -71,26 +76,25 @@ fun GameSurfacePage(
     var launchStatus by remember { mutableStateOf("Ожидаем готовности Android-графики…") }
     var preparing by remember { mutableStateOf(false) }
     var gameStarted by remember { mutableStateOf(false) }
-    var gameSession by remember { mutableStateOf<AndroidGameProcessSession?>(null) }
-    var sharedFramebuffer by remember { mutableStateOf<SharedGameFrameBuffer?>(null) }
+    var activeGame by remember { mutableStateOf<ActiveGameSession?>(null) }
 
     val gameInput = remember(context) {
         AndroidGameInputAdapter(
             keySink = { keyCode, action ->
-                gameSession?.sendInput("KEY|$keyCode|$action")
+                activeGame?.session?.sendInput("KEY|$keyCode|$action")
             },
             touchSink = { _, _, _, _ -> },
             mouseMoveSink = { dx, dy, _, _ ->
-                gameSession?.sendInput("MOVE|$dx|$dy|$x|$y")
+                activeGame?.session?.sendInput("MOVE|$dx|$dy|$x|$y")
             },
             mouseButtonSink = { button, action, x, y ->
-                gameSession?.sendInput("MOUSE|$button|$action|$x|$y")
+                activeGame?.session?.sendInput("MOUSE|$button|$action|$x|$y")
             },
             scrollSink = { horizontal, vertical ->
-                gameSession?.sendInput("SCROLL|$horizontal|$vertical")
+                activeGame?.session?.sendInput("SCROLL|$horizontal|$vertical")
             },
             characterSink = { codePoint ->
-                gameSession?.sendInput("CHAR|$codePoint")
+                activeGame?.session?.sendInput("CHAR|$codePoint")
             }
         )
     }
@@ -139,11 +143,12 @@ fun GameSurfacePage(
         providerReady = providerInfo.startsWith("OK:")
     }
 
-    DisposableEffect(gameSession, sharedFramebuffer) {
+    DisposableEffect(activeGame) {
+        val active = activeGame
         onDispose {
             gameSurface.stopFrameStreaming()
-            gameSession?.stop()
-            sharedFramebuffer?.close()
+            active?.session?.stop()
+            active?.framebuffer?.close()
         }
     }
 
@@ -284,9 +289,8 @@ fun GameSurfacePage(
                         File(context.applicationInfo.nativeLibraryDir)
                     )
                 }
-                sharedFramebuffer = framebuffer
-                gameSession = session
                 gameSurface.startFrameStreaming(framebuffer)
+                activeGame = ActiveGameSession(session, framebuffer)
                 session.startMonitoring(
                     scope = scope,
                     onMessage = { message ->
@@ -301,7 +305,7 @@ fun GameSurfacePage(
                             } else {
                                 "Игровой процесс завершился с кодом $exitCode. Смотри журнал выше."
                             }
-                            gameSession = null
+                            activeGame = null
                         }
                     }
                 )
