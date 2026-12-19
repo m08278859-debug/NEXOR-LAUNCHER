@@ -64,7 +64,7 @@ class JavaRuntimeCompatibilityTest {
         try {
             val home = java.io.File(staging, "jdk-17")
             check(home.mkdirs())
-            java.io.File(home, "release").writeText("JAVA_VERSION=\"17.0.21\"\\n")
+            java.io.File(home, "release").writeText("JAVA_VERSION=\"17.0.21\"\n")
 
             val vm = java.io.File(home, "lib/server/libjvm.so")
             check(vm.parentFile?.mkdirs() == true)
