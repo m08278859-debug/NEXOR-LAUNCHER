@@ -118,7 +118,7 @@ EXPORT void smc_set_surface(ANativeWindow* w, int width, int height) {
 
 
 EXPORT int smc_set_gl_lib(const char* path) {
-    if (path == NULL || *path == '\\0') return 0;
+    if (path == NULL || *path == '\0') return 0;
     if (G.gl_lib != NULL) {
         return 1;
     }
