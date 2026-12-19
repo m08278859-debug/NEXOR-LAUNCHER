@@ -48,14 +48,14 @@ for name in liblwjgl.so liblwjgl_opengl.so liblwjgl_stb.so liblwjgl_tinyfd.so li
   source="$DIST/$name"
   if [[ -s "$source" ]]; then
     install -m 0644 "$source" "$OUT/$name"
-  elif [[ "$name" != "liblwjgl_tinyfd.so" && "$name" != "liblwjgl_freetype.so" ]]; then
+  elif [[ "$name" != "liblwjgl_tinyfd.so" ]]; then
     echo "Required LWJGL native is missing: $source" >&2
     exit 4
   fi
 done
 
 READELF="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf"
-for name in liblwjgl.so liblwjgl_opengl.so liblwjgl_stb.so; do
+for name in liblwjgl.so liblwjgl_opengl.so liblwjgl_stb.so liblwjgl_freetype.so; do
   file="$OUT/$name"
   "$READELF" -h "$file" | grep -q AArch64
   echo "Verified ARM64: $name ($(stat -c %s "$file") bytes)"
