@@ -417,6 +417,7 @@ private fun HomePage(
     onPlayVersion: (String) -> Unit,
     onVersions: () -> Unit
 ) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
     Text("ТВОЯ ИГРА. ТВОИ ПРАВИЛА.", color = Muted, fontSize = 11.sp, letterSpacing = 1.4.sp)
     Spacer(Modifier.height(14.dp))
     Surface(color = Panel, shape = RoundedCornerShape(22.dp), modifier = Modifier.fillMaxWidth()) {
@@ -559,8 +560,9 @@ private fun HomePage(
     Text("СЛЕДУЮЩИЕ СИСТЕМЫ", color = Muted, fontSize = 11.sp, letterSpacing = 1.2.sp)
     Spacer(Modifier.height(10.dp))
     FeatureCard(Icons.Default.PlayArrow, "Android Java Runtime", "Поддерживаются ARM64 OpenJDK 8, 17, 21 и 25 с проверкой SHA-256 и проверкой нативной библиотеки HotSpot через JNI.")
-    FeatureCard(Icons.Default.Extension, "Forge / Fabric / NeoForge", "Модифицированные профили подключим после базового запуска.")
+    FeatureCard(Icons.Default.Extension, "Сборки и моды", "Создавай отдельные сборки, выбирай загрузчик, добавляй свои JAR-файлы и находи популярные моды.")
     FeatureCard(Icons.Default.Security, "Проверка файлов", "Загружаемые файлы проверяются по SHA-1 из метаданных Mojang.")
+    }
 }
 
 @Composable
@@ -1163,31 +1165,40 @@ private fun ModsPage(
         }
         Text("Независимая папка: modpacks/$currentPackId/mods", color = Muted, fontSize = 10.sp)
         Spacer(Modifier.height(10.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-            loaders.forEach { (id, label) ->
-                val selected = loader == id
-                OutlinedButton(
-                    onClick = {
-                        if (activePack == null) {
-                            loader = id
-                            status = "Выбран $label. Папка модов обновлена."
-                        }
-                    },
-                    enabled = activePack == null && busyAction.isEmpty(),
-                    contentPadding = PaddingValues(horizontal = 9.dp, vertical = 5.dp),
-                    colors = ButtonDefaults.outlinedButtonColors(
-                        containerColor = if (selected) Green.copy(alpha = .14f) else Color.Transparent,
-                        contentColor = if (selected) Green else Muted
-                    ),
-                    border = androidx.compose.foundation.BorderStroke(
-                        1.dp,
-                        if (selected) Green else Muted.copy(alpha = .3f)
-                    )
-                ) {
-                    Text(label, fontSize = 11.sp)
-                }
+        Text("ЗАГРУЗЧИК: ${loader.uppercase()} · выбран при создании сборки", color = Green, fontSize = 10.sp)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            OutlinedButton(
+                onClick = {
+                    section = ModsSection.INSTALLED
+                    filePicker.launch(arrayOf("application/java-archive", "application/octet-stream", "*/*"))
+                },
+                modifier = Modifier.weight(1f),
+                enabled = busyAction.isEmpty(),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = Green)
+            ) {
+                Icon(Icons.Default.FolderOpen, contentDescription = null)
+                Spacer(Modifier.width(5.dp))
+                Text("СВОИ МОДЫ", fontSize = 10.sp)
+            }
+            Button(
+                onClick = {
+                    section = ModsSection.CATALOG
+                    query = ""
+                    searchMods(false)
+                },
+                modifier = Modifier.weight(1f),
+                enabled = busyAction.isEmpty(),
+                colors = ButtonDefaults.buttonColors(containerColor = Green, contentColor = Night)
+            ) {
+                Icon(Icons.Default.Star, contentDescription = null)
+                Spacer(Modifier.width(5.dp))
+                Text("ПОПУЛЯРНЫЕ", fontSize = 10.sp)
             }
         }
+        Spacer(Modifier.height(6.dp))
         TabRow(selectedTabIndex = section.ordinal, containerColor = Night) {
             ModsSection.entries.forEach { tab ->
                 Tab(
