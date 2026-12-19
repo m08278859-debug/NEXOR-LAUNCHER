@@ -7,6 +7,19 @@ import org.junit.Test
 
 class JavaRuntimeCompatibilityTest {
     @Test
+    fun acceptsCompleteArchiveWhenHttpContentLengthIsUnknown() {
+        JavaRuntimeManager.validateArchiveTransferLength(-1L, 28_000_000L)
+    }
+
+    @Test
+    fun rejectsEmptyOversizedAndTruncatedArchiveTransfers() {
+        assertTrue(runCatching { JavaRuntimeManager.validateArchiveTransferLength(-1L, 0L) }.isFailure)
+        assertTrue(runCatching { JavaRuntimeManager.validateArchiveTransferLength(-1L, 130L * 1024L * 1024L + 1L) }.isFailure)
+        assertTrue(runCatching { JavaRuntimeManager.validateArchiveTransferLength(100L, 99L) }.isFailure)
+        assertTrue(runCatching { JavaRuntimeManager.validateArchiveTransferLength(-2L, 99L) }.isFailure)
+    }
+
+    @Test
     fun mapsLegacyAndModernMinecraftRequirementsToAndroidRuntimes() {
         assertEquals(8, JavaRuntimeManager.runtimeMajorFor(5))
         assertEquals(8, JavaRuntimeManager.runtimeMajorFor(6))
