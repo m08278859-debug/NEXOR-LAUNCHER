@@ -155,7 +155,9 @@ internal class AndroidGameSurfaceView(
                 } catch (_: InterruptedException) {
                     Thread.currentThread().interrupt()
                 } catch (error: Exception) {
-                    onStatus("ERROR: ошибка вывода кадра: ${error.message ?: error.javaClass.simpleName}")
+                    post {
+                        onStatus("ERROR: ошибка вывода кадра: ${error.message ?: error.javaClass.simpleName}")
+                    }
                     try { Thread.sleep(100) } catch (_: InterruptedException) {
                         Thread.currentThread().interrupt()
                     }
