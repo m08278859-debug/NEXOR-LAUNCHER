@@ -58,7 +58,8 @@ class MainActivity : ComponentActivity() {
 }
 
 private enum class Page(val label: String) {
-    HOME("Главная"), VERSIONS("Версии"), MODS("Моды"), SETTINGS("Настройки"), GRAPHICS_TEST("Тест графики")
+    HOME("Главная"), VERSIONS("Версии"), MODS("Моды"), SETTINGS("Настройки"),
+    GRAPHICS_TEST("Тест графики"), GAME_SURFACE("GLFW окно")
 }
 
 private enum class ModsSection(val label: String) {
@@ -268,7 +269,7 @@ private fun NexorApp() {
             containerColor = Night,
             bottomBar = {
                 NavigationBar(containerColor = Panel) {
-                    Page.entries.filter { it != Page.GRAPHICS_TEST }.forEach { item ->
+                    Page.entries.filter { it != Page.GRAPHICS_TEST && it != Page.GAME_SURFACE }.forEach { item ->
                         NavigationBarItem(
                             selected = page == item,
                             onClick = { page = item },
@@ -313,7 +314,7 @@ private fun NexorApp() {
                     }
                     Spacer(Modifier.weight(1f))
                     Surface(color = Green.copy(alpha = .12f), shape = RoundedCornerShape(20.dp)) {
-                        Text("ALPHA 0.9.4", color = Green, modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        Text("ALPHA 0.9.5", color = Green, modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp), fontSize = 10.sp, fontWeight = FontWeight.Bold)
                     }
                 }
                 Spacer(Modifier.height(24.dp))
@@ -366,9 +367,11 @@ private fun NexorApp() {
                             context.getSharedPreferences("nexor_launcher", 0)
                                 .edit().putString("player_name", savedName).apply()
                         },
-                        onOpenGraphics = { page = Page.GRAPHICS_TEST }
+                        onOpenGraphics = { page = Page.GRAPHICS_TEST },
+                        onOpenGameSurface = { page = Page.GAME_SURFACE }
                     )
                     Page.GRAPHICS_TEST -> GraphicsTestPage()
+                    Page.GAME_SURFACE -> GameSurfacePage()
                 }
                 Spacer(Modifier.height(18.dp))
             }
@@ -1466,7 +1469,8 @@ private fun formatModSize(sizeBytes: Long): String {
 private fun ColumnScope.SettingsPage(
     playerName: String,
     onSavePlayerName: (String) -> Unit,
-    onOpenGraphics: () -> Unit
+    onOpenGraphics: () -> Unit,
+    onOpenGameSurface: () -> Unit
 ) {
     var draftPlayerName by remember(playerName) { mutableStateOf(playerName) }
     Column(
@@ -1528,5 +1532,15 @@ private fun ColumnScope.SettingsPage(
             Text("ПРОВЕРИТЬ OPENGL ES", fontWeight = FontWeight.Bold)
         }
         FeatureCard(Icons.Default.Info, "О приложении", "NEXOR LAUNCHER · Alpha 0.9.5")
+        Text(
+            "Оконный EGL/GLFW-слой основан на Mobilix Launcher for Minecraft by Kumolix.",
+            color = Muted,
+            fontSize = 10.sp
+        )
+        TextButton(onClick = onOpenGameSurface, modifier = Modifier.fillMaxWidth()) {
+            Icon(Icons.Default.Gamepad, contentDescription = null)
+            Spacer(Modifier.width(8.dp))
+            Text("ПРОВЕРИТЬ ANDROID GLFW ОКНО")
+        }
     }
 }
