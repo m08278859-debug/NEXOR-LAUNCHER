@@ -57,6 +57,14 @@ jobs:
           test -s app/src/main/jniLibs/arm64-v8a/libmobileglues.so
           NDK="$ANDROID_SDK_ROOT/ndk/28.2.13676358"
           "$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf" -h app/src/main/jniLibs/arm64-v8a/libmobileglues.so | grep -q AArch64
+      - name: Install LWJGL native build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build autoconf automake libtool
+      - name: Build LWJGL 3.3.1 Android ARM64 natives
+        env:
+          ANDROID_NDK: ${{ env.ANDROID_SDK_ROOT }}/ndk/28.2.13676358
+        run: bash scripts/build-lwjgl3-android.sh
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
