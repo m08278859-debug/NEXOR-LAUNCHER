@@ -23,6 +23,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import coil.compose.AsyncImage as CoilAsyncImage
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -1079,6 +1080,14 @@ private fun ModsPage(
         }
     }
 
+    LaunchedEffect(currentPackId, currentVersion, loader) {
+        if (currentPackId != null) {
+            section = ModsSection.CATALOG
+            query = ""
+            searchMods(loadMore = false, searchQuery = "")
+        }
+    }
+
     val filePicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri ->
@@ -1181,22 +1190,32 @@ private fun ModsPage(
         Text("Независимая папка: modpacks/$currentPackId/mods", color = Muted, fontSize = 10.sp)
         Spacer(Modifier.height(10.dp))
         Text("ЗАГРУЗЧИК: ${loader.uppercase()} · выбран при создании сборки", color = Green, fontSize = 10.sp)
+        Button(
+            onClick = {
+                filePicker.launch(arrayOf("application/java-archive", "application/octet-stream", "*/*"))
+            },
+            modifier = Modifier.fillMaxWidth(),
+            enabled = busyAction.isEmpty(),
+            colors = ButtonDefaults.buttonColors(containerColor = Green, contentColor = Night),
+            shape = RoundedCornerShape(12.dp)
+        ) {
+            Icon(Icons.Default.FolderOpen, contentDescription = null)
+            Spacer(Modifier.width(8.dp))
+            Text("ДОБАВИТЬ СВОЙ МОД", fontWeight = FontWeight.Bold)
+        }
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             OutlinedButton(
-                onClick = {
-                    section = ModsSection.INSTALLED
-                    filePicker.launch(arrayOf("application/java-archive", "application/octet-stream", "*/*"))
-                },
+                onClick = { section = ModsSection.INSTALLED },
                 modifier = Modifier.weight(1f),
                 enabled = busyAction.isEmpty(),
                 colors = ButtonDefaults.outlinedButtonColors(contentColor = Green)
             ) {
-                Icon(Icons.Default.FolderOpen, contentDescription = null)
+                Icon(Icons.Default.Inventory2, contentDescription = null)
                 Spacer(Modifier.width(5.dp))
-                Text("СВОИ МОДЫ", fontSize = 10.sp)
+                Text("МОИ МОДЫ", fontSize = 10.sp)
             }
             Button(
                 onClick = {
@@ -1498,53 +1517,69 @@ private fun ModsPage(
             }
             items(results, key = { "project:${it.projectId}" }) { project ->
                 Surface(color = Panel, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(12.dp)) {
-                        Text(project.title, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                        Text("Автор: ${project.author} · загрузок: ${project.downloads}", color = Muted, fontSize = 10.sp)
-                        if (project.description.isNotBlank()) {
-                            Spacer(Modifier.height(4.dp))
-                            Text(project.description, color = Muted, fontSize = 11.sp)
-                        }
-                        Spacer(Modifier.height(8.dp))
-                        Button(
-                            onClick = {
-                                scope.launch {
-                                    busyAction = project.projectId
-                                    status = "Загружаем ${project.title}…"
-                                    try {
-                                        val result = withContext(Dispatchers.IO) {
-                                            ModrinthApi.downloadAndInstall(
-                                                project,
-                                                gameDirectory,
-                                                currentVersion,
-                                                loader,
-                                                onProgress = { message ->
-                                                    scope.launch(Dispatchers.Main.immediate) { status = message }
-                                                },
-                                                packId = currentPackId
-                                            )
-                                        }
-                                        refreshInstalled()
-                                        status = "Установлен ${result.rootMod.file.name}; SHA-512 проверен. Вместе с обязательными зависимостями установлено файлов: ${result.installedMods.size}."
-                                    } catch (error: Exception) {
-                                        status = "Не удалось скачать мод: ${error.message ?: error.javaClass.simpleName}"
-                                    } finally {
-                                        busyAction = ""
-                                    }
+                    Row(Modifier.padding(12.dp), verticalAlignment = Alignment.Top) {
+                        if (project.iconUrl.isNotBlank()) {
+                            CoilAsyncImage(
+                                model = project.iconUrl,
+                                contentDescription = "Иконка ${project.title}",
+                                modifier = Modifier.size(58.dp)
+                            )
+                        } else {
+                            Surface(color = Night, shape = RoundedCornerShape(12.dp), modifier = Modifier.size(58.dp)) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(Icons.Default.Extension, contentDescription = null, tint = Green)
                                 }
-                            },
-                            enabled = busyAction.isEmpty(),
-                            colors = ButtonDefaults.buttonColors(containerColor = Green, contentColor = Night),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            if (busyAction == project.projectId) {
-                                CircularProgressIndicator(modifier = Modifier.size(16.dp), color = Night, strokeWidth = 2.dp)
-                                Spacer(Modifier.width(8.dp))
-                            } else {
-                                Icon(Icons.Default.Download, contentDescription = null)
-                                Spacer(Modifier.width(8.dp))
                             }
-                            Text("СКАЧАТЬ .JAR")
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(project.title, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                            Text("Автор: ${project.author} · загрузок: ${project.downloads}", color = Muted, fontSize = 10.sp)
+                            if (project.description.isNotBlank()) {
+                                Spacer(Modifier.height(4.dp))
+                                Text(project.description, color = Muted, fontSize = 11.sp)
+                            }
+                            Spacer(Modifier.height(8.dp))
+                            Button(
+                                onClick = {
+                                    scope.launch {
+                                        busyAction = project.projectId
+                                        status = "Загружаем ${project.title}…"
+                                        try {
+                                            val result = withContext(Dispatchers.IO) {
+                                                ModrinthApi.downloadAndInstall(
+                                                    project,
+                                                    gameDirectory,
+                                                    currentVersion,
+                                                    loader,
+                                                    onProgress = { message ->
+                                                        scope.launch(Dispatchers.Main.immediate) { status = message }
+                                                    },
+                                                    packId = currentPackId
+                                                )
+                                            }
+                                            refreshInstalled()
+                                            status = "Установлен ${result.rootMod.file.name}; SHA-512 проверен. Вместе с обязательными зависимостями установлено файлов: ${result.installedMods.size}."
+                                        } catch (error: Exception) {
+                                            status = "Не удалось скачать мод: ${error.message ?: error.javaClass.simpleName}"
+                                        } finally {
+                                            busyAction = ""
+                                        }
+                                    }
+                                },
+                                enabled = busyAction.isEmpty(),
+                                colors = ButtonDefaults.buttonColors(containerColor = Green, contentColor = Night),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                if (busyAction == project.projectId) {
+                                    CircularProgressIndicator(modifier = Modifier.size(16.dp), color = Night, strokeWidth = 2.dp)
+                                    Spacer(Modifier.width(8.dp))
+                                } else {
+                                    Icon(Icons.Default.Download, contentDescription = null)
+                                    Spacer(Modifier.width(8.dp))
+                                }
+                                Text("СКАЧАТЬ .JAR")
+                            }
                         }
                     }
                 }
