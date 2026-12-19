@@ -281,10 +281,11 @@ fun GameSurfacePage(
                     ),
                     launcherNativeLibraryDirectory = File(context.applicationInfo.nativeLibraryDir)
                 )
-                launchStatus = "Создаём отдельную JVM и канал вывода кадров…"
+                launchStatus = "Запускаем APK-host, поднимаем HotSpot и канал вывода кадров…"
                 val (session, framebuffer) = withContext(Dispatchers.IO) {
                     AndroidGameProcessSession.start(
                         configuration,
+                        JavaRuntimeManager.dependencyDirectory(context.filesDir, runtimeMajor),
                         context.filesDir,
                         File(context.applicationInfo.nativeLibraryDir)
                     )
