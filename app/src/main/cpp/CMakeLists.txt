@@ -40,15 +40,14 @@ if(NOT glfw_headers_POPULATED)
 endif()
 
 set(LWJGL_GENERATED_DIR "${CMAKE_CURRENT_SOURCE_DIR}/lwjgl-generated")
-file(GLOB_RECURSE LWJGL_GLFW_JNI CONFIGURE_DEPENDS
-    "${LWJGL_GENERATED_DIR}/glfw/*.c")
+set(LWJGL_GLFW_JNI "${LWJGL_GENERATED_DIR}/glfw/org_lwjgl_glfw_GLFW.c")
 file(GLOB_RECURSE LWJGL_OPENAL_JNI CONFIGURE_DEPENDS
     "${LWJGL_GENERATED_DIR}/openal/*.c")
 set(LWJGL_CORE_HEADERS "${LWJGL_GENERATED_DIR}/core")
 set(LWJGL_CORE_LINUX_HEADERS "${LWJGL_GENERATED_DIR}/core/linux")
 set(LWJGL_CORE_GENERATED_HEADERS "${LWJGL_GENERATED_DIR}/core/linux")
 
-if(NOT LWJGL_GLFW_JNI)
+if(NOT EXISTS "${LWJGL_GLFW_JNI}")
     message(FATAL_ERROR "LWJGL GLFW JNI sources are missing. Run scripts/build-lwjgl3-android.sh.")
 endif()
 if(NOT LWJGL_OPENAL_JNI)
@@ -58,6 +57,11 @@ endif()
 # Android implementation of the GLFW 3 window/input API used by LWJGL 3.
 # The source is based on Mobilix's EGL-only GLFW subset; all OSMesa/Pojav
 # conditional code was excluded. See README and THIRD_PARTY_NOTICES.
+add_library(lwjgl_core SHARED IMPORTED GLOBAL)
+set_target_properties(lwjgl_core PROPERTIES
+    IMPORTED_LOCATION "${CMAKE_CURRENT_SOURCE_DIR}/../jniLibs/arm64-v8a/liblwjgl.so"
+)
+
 add_library(glfw SHARED android_glfw.c ${LWJGL_GLFW_JNI})
 set_target_properties(glfw PROPERTIES C_STANDARD 99 C_STANDARD_REQUIRED ON)
 target_compile_options(glfw PRIVATE -fvisibility=hidden)
@@ -71,7 +75,14 @@ target_include_directories(glfw PRIVATE
 find_library(glfw-log-lib log)
 find_library(glfw-egl-lib EGL)
 find_library(glfw-android-lib android)
-target_link_libraries(glfw PRIVATE ${glfw-log-lib} ${glfw-egl-lib} ${glfw-android-lib} ${CMAKE_DL_LIBS})
+target_link_libraries(glfw PRIVATE
+    lwjgl_core
+    ${glfw-log-lib}
+    ${glfw-egl-lib}
+    ${glfw-android-lib}
+    ${CMAKE_DL_LIBS}
+)
+target_link_options(glfw PRIVATE "-Wl,--no-undefined")
 
 add_library(nexor_jvmbridge SHARED
     jvm_bridge.cpp
@@ -88,6 +99,8 @@ find_library(android-lib android)
 # Minecraft's org.lwjgl.openal classes.
 target_sources(OpenAL PRIVATE ${LWJGL_OPENAL_JNI})
 target_compile_definitions(OpenAL PRIVATE LWJGL_LINUX)
+target_link_libraries(OpenAL PRIVATE lwjgl_core)
+target_link_options(OpenAL PRIVATE "-Wl,--no-undefined")
 target_include_directories(OpenAL PRIVATE
     "${LWJGL_CORE_HEADERS}"
     "${LWJGL_CORE_LINUX_HEADERS}"
