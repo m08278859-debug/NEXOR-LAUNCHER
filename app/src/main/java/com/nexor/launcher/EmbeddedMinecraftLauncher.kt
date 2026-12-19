@@ -25,7 +25,11 @@ internal object EmbeddedMinecraftLauncher {
     ): PreparedMinecraftLaunch = withContext(Dispatchers.IO) {
         val invocation = EmbeddedJvmInvocationBuilder.build(configuration)
         if (configuration.windowingBackend == MinecraftWindowingBackend.GLFW) {
-            val mobileGlues = File(configuration.nativeLibraryDirectory, "libmobileglues.so")
+            val mobileGlues = File(
+                configuration.launcherNativeLibraryDirectory
+                    ?: configuration.nativeLibraryDirectory,
+                "libmobileglues.so"
+            )
             check(mobileGlues.isFile) {
                 "Android OpenGL provider MobileGlues is missing from the Minecraft profile"
             }
