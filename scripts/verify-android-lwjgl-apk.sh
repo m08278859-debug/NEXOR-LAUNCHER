@@ -4,13 +4,11 @@ set -euo pipefail
 APK="${1:-app/build/outputs/apk/debug/app-debug.apk}"
 NDK="${ANDROID_NDK:-${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}/ndk/28.2.13676358}"
 READELF="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf"
-NM="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-nm"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
 test -s "$APK"
 test -x "$READELF"
-test -x "$NM"
 
 for name in liblwjgl.so liblwjgl_opengl.so liblwjgl_stb.so liblwjgl_freetype.so libglfw.so libopenal.so libmobileglues.so; do
   output="$TMP/$name"
@@ -36,9 +34,12 @@ for symbol in alcOpenDevice alcCreateContext alcMakeContextCurrent alGetProcAddr
   }
 done
 
-"$NM" -D --defined-only "$TMP/liblwjgl.so" | grep -q 'Java_org_lwjgl_system_JNI_' || {
-  echo "liblwjgl.so is missing LWJGL core JNI dispatcher exports" >&2
+JNI_EXPORT_COUNT="$("$READELF" --dyn-syms --wide "$TMP/liblwjgl.so" | awk '$8 ~ /^Java_org_lwjgl_system_JNI_/ { count++ } END { print count+0 }')"
+if [[ "$JNI_EXPORT_COUNT" -lt 1 ]]; then
+  echo "liblwjgl.so is missing LWJGL core JNI dispatcher exports in .dynsym" >&2
+  "$READELF" --dyn-syms --wide "$TMP/liblwjgl.so" | head -n 40 >&2
   exit 14
-}
+fi
+echo "Verified LWJGL core JNI exports: $JNI_EXPORT_COUNT"
 
 echo "Verified: ARM64 LWJGL core/OpenGL/STB/FreeType, GLFW C API, OpenAL C API and MobileGlues are present in APK."
