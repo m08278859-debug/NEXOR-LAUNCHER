@@ -56,14 +56,6 @@ find_library(android-lib android)
 # OpenAL Soft provides the standard C API consumed by LWJGL's JNI dispatcher.
 target_link_options(OpenAL PRIVATE "-Wl,--no-undefined")
 
-target_link_libraries(OpenAL PRIVATE lwjgl_core)
-target_link_options(OpenAL PRIVATE "-Wl,--no-undefined")
-target_include_directories(OpenAL PRIVATE
-    "${LWJGL_CORE_HEADERS}"
-    "${LWJGL_CORE_LINUX_HEADERS}"
-    "${LWJGL_CORE_GENERATED_HEADERS}"
-)
-
 target_link_libraries(
     nexor_jvmbridge
     PRIVATE
