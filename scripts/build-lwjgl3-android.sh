@@ -52,11 +52,11 @@ ant "${ANT_FLAGS[@]}" compile-templates generate
 GENERATED_ROOT="$ROOT/app/src/main/cpp/lwjgl-generated"
 rm -rf "$GENERATED_ROOT"
 mkdir -p "$GENERATED_ROOT/glfw" "$GENERATED_ROOT/openal" "$GENERATED_ROOT/core"
-cp -R modules/lwjgl/glfw/src/generated/c/. "$GENERATED_ROOT/glfw/"
+cp modules/lwjgl/glfw/src/generated/c/org_lwjgl_glfw_GLFW.c "$GENERATED_ROOT/glfw/"
 cp -R modules/lwjgl/openal/src/generated/c/. "$GENERATED_ROOT/openal/"
 cp -R modules/lwjgl/core/src/main/c/. "$GENERATED_ROOT/core/"
 cp -R modules/lwjgl/core/src/generated/c/. "$GENERATED_ROOT/core/"
-test -n "$(find "$GENERATED_ROOT/glfw" -type f -name '*.c' -print -quit)"
+test -s "$GENERATED_ROOT/glfw/org_lwjgl_glfw_GLFW.c"
 test -n "$(find "$GENERATED_ROOT/openal" -type f -name '*.c' -print -quit)"
 
 cd "$WORK_ROOT/source"
