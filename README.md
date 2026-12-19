@@ -4,7 +4,7 @@ Independent Android launcher for Minecraft Java Edition.
 
 > The Android EGL/GLFW compatibility shim is adapted from [Mobilix Launcher for Minecraft by Kumolix](https://github.com/Kumolix/Mobilix-Launcher-for-Minecraft). The optional OSMesa/Pojav code path is not included. See [the required attribution license](licenses/Mobilix-Attribution-License.txt).
 
-## Current status: Alpha 0.9.9 — APK-bundled native JVM host and experimental EGL frame transport
+## Current status: Alpha 0.9.10 — runtime detection fix and experimental EGL frame transport
 
 NEXOR does not use Microsoft sign-in, Microsoft Client IDs, Xbox authentication,
 or saved account tokens. The player chooses a local nickname. NEXOR derives the
@@ -39,6 +39,10 @@ The launcher UI remains on ART. A small ARM64 PIE executable named
 separate child process; it loads the selected Android HotSpot runtime's
 `libjvm.so` with `dlopen()` and creates the game VM there. The downloaded
 runtime's `bin/java` is not executed from the writable app data directory.
+Runtime discovery checks the Java `release` metadata and an ARM64 HotSpot
+`libjvm.so`. The `bin/java` command wrapper is not required for the native
+game-host path; the Forge/NeoForge headless installer separately requires an
+executable `bin/java` wrapper.
 The host receives the Mojang classpath and game arguments directly, without
 a shell, plus the native-library search path.
 
