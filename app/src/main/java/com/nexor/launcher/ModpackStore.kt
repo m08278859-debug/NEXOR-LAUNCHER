@@ -111,7 +111,6 @@ object ModpackStore {
         }
         return directory
     }
-}
 
     /** The game's working directory is the parent of the pack's mods folder. */
     fun instanceDirectory(gameDirectory: File, profileId: String): File {
