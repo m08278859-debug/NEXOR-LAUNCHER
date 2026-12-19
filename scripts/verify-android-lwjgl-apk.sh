@@ -12,7 +12,7 @@ test -s "$APK"
 test -x "$READELF"
 test -x "$NM"
 
-for name in liblwjgl.so liblwjgl_opengl.so liblwjgl_stb.so liblwjgl_freetype.so libglfw.so libopenal.so libmobileglues.so; do
+for name in liblwjgl.so liblwjgl_opengl.so liblwjgl_stb.so liblwjgl_freetype.so libglfw.so libopenal.so libmobileglues.so libnexor_gamehost.so; do
   output="$TMP/$name"
   unzip -p "$APK" "lib/arm64-v8a/$name" > "$output"
   test -s "$output" || { echo "APK is missing ARM64 $name" >&2; exit 10; }
@@ -38,6 +38,15 @@ with zipfile.ZipFile(apk) as archive:
         )
 print("Verified MobileGlues uses legacy packaging and will be extracted on install.")
 PY
+
+# The JVM process host is a PIE executable embedded in the APK, not a downloaded
+# executable from filesDir. A non-zero ELF entry point is required for execve.
+HOST_ENTRY="$("$READELF" -h "$TMP/libnexor_gamehost.so" | awk -F': *' '/Entry point address/ { print $2 }')"
+if [[ -z "$HOST_ENTRY" || "$HOST_ENTRY" =~ ^0x0+$ ]]; then
+  echo "APK-bundled JVM host has no executable ELF entry point." >&2
+  exit 15
+fi
+echo "Verified APK-bundled JVM host entry point: $HOST_ENTRY"
 
 for symbol in glfwInit glfwCreateWindow glfwMakeContextCurrent glfwSwapBuffers glfwPollEvents glfwGetProcAddress; do
   "$NM" -D --defined-only "$TMP/libglfw.so" | grep -Eq "[[:space:]]${symbol}$" || {
