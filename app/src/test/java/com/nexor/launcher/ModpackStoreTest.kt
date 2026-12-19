@@ -28,6 +28,14 @@ class ModpackStoreTest {
             ModpackStore.modsDirectory(gameDirectory, first.id).canonicalPath,
             ModpackStore.modsDirectory(gameDirectory, second.id).canonicalPath
         )
+        assertEquals(
+            File(gameDirectory, "modpacks/${first.id}").canonicalPath,
+            ModpackStore.instanceDirectory(gameDirectory, first.id).canonicalPath
+        )
+        assertNotEquals(
+            ModpackStore.instanceDirectory(gameDirectory, first.id).canonicalPath,
+            ModpackStore.instanceDirectory(gameDirectory, second.id).canonicalPath
+        )
 
         val imported = ModsStore.importJar(
             ByteArrayInputStream(minimalModJar()),
