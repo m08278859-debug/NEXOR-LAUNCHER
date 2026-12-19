@@ -43,13 +43,17 @@ internal class SharedGameFrameBuffer private constructor(
         if (pixels.size < count) pixels = IntArray(count)
         val byteOffset = HEADER_BYTES + activeSlot * slotBytes
         val source = memory.duplicate().order(ByteOrder.nativeOrder())
-        var offset = byteOffset
-        for (index in 0 until count) {
-            val red = source.get(offset++).toInt() and 0xff
-            val green = source.get(offset++).toInt() and 0xff
-            val blue = source.get(offset++).toInt() and 0xff
-            val alpha = source.get(offset++).toInt() and 0xff
-            pixels[index] = (alpha shl 24) or (red shl 16) or (green shl 8) or blue
+        for (y in 0 until height) {
+            val sourceRow = height - 1 - y // OpenGL's first row is the bottom row.
+            var offset = byteOffset + sourceRow * width * BYTES_PER_PIXEL
+            for (x in 0 until width) {
+                val red = source.get(offset++).toInt() and 0xff
+                val green = source.get(offset++).toInt() and 0xff
+                val blue = source.get(offset++).toInt() and 0xff
+                val alpha = source.get(offset++).toInt() and 0xff
+                pixels[y * width + x] =
+                    (alpha shl 24) or (red shl 16) or (green shl 8) or blue
+            }
         }
 
         val current = bitmap
