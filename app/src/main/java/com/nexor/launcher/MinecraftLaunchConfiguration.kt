@@ -73,6 +73,7 @@ internal object MinecraftLaunchConfigurationBuilder {
         check(workingDirectory.isDirectory) { "Папка игрового профиля не создана" }
 
         val nativeDirectory = nativeLibraryDirectory.canonicalFile
+        val launcherNativeDirectory = launcherNativeLibraryDirectory?.canonicalFile
         require(nativeDirectory == root || nativeDirectory.path.startsWith(root.path + File.separator)) {
             "Папка нативных библиотек выходит за каталог приложения"
         }
@@ -87,7 +88,8 @@ internal object MinecraftLaunchConfigurationBuilder {
 
         val backendReport = AndroidMinecraftBackendRegistry.inspect(
             plan.windowingBackend,
-            nativeDirectory
+            nativeDirectory,
+            launcherNativeDirectory
         )
         require(plan.windowingBackend != MinecraftWindowingBackend.UNKNOWN) {
             "Не удалось определить графический backend Minecraft"
@@ -102,6 +104,11 @@ internal object MinecraftLaunchConfigurationBuilder {
         // certify that Android can display or control the game. The execution
         // path remains separately blocked by MinecraftLaunchBackend.prepare()
         // until an actual Android window/input/audio adapter is registered.
+
+        val glfwLibraryDirectory = launcherNativeDirectory ?: nativeDirectory
+        val openAlLibraryDirectory = launcherNativeDirectory ?: nativeDirectory
+        val glfwLibrary = File(glfwLibraryDirectory, "libglfw.so")
+        val openAlLibrary = File(openAlLibraryDirectory, "libopenal.so")
 
         val classpath = plan.classpath.map { it.canonicalFile }.distinctBy { it.path }
         check(classpath.isNotEmpty() && classpath.all { it.isFile }) {
@@ -145,8 +152,8 @@ internal object MinecraftLaunchConfigurationBuilder {
             // provider, STB and FreeType resolve from their own packaged files.
             "-Dorg.lwjgl.libname=${File(nativeDirectory, "liblwjgl.so").absolutePath}",
             "-Dorg.lwjgl.opengl.libname=${File(nativeDirectory, "liblwjgl_opengl.so").absolutePath}",
-            "-Dorg.lwjgl.glfw.libname=${File(nativeDirectory, "libglfw.so").absolutePath}",
-            "-Dorg.lwjgl.openal.libname=${File(nativeDirectory, "libopenal.so").absolutePath}",
+            "-Dorg.lwjgl.glfw.libname=${glfwLibrary.absolutePath}",
+            "-Dorg.lwjgl.openal.libname=${openAlLibrary.absolutePath}",
             "-Dorg.lwjgl.stb.libname=${File(nativeDirectory, "liblwjgl_stb.so").absolutePath}",
             "-Dorg.lwjgl.freetype.libname=${File(nativeDirectory, "liblwjgl_freetype.so").absolutePath}",
             "-Dorg.lwjgl.system.SharedLibraryExtractPath=${tempDirectory.absolutePath}"
