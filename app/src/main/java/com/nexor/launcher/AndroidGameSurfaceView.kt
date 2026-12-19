@@ -13,11 +13,11 @@ import android.view.SurfaceHolder
 import android.view.SurfaceView
 
 /**
- * Real Android native-window host for the GLFW compatibility layer.
+ * Android display host for the child JVM's shared-memory framebuffer.
  *
- * The Minecraft renderer will create/make-current its EGL context on the
- * Minecraft render thread through libglfw.so. This view only owns the Android
- * Surface lifecycle and forwards Android input; it is not itself a renderer.
+ * The child's GLFW shim owns an offscreen EGL pbuffer. This SurfaceView copies
+ * completed RGBA frames into the Android window and forwards touch/keyboard
+ * events to the child process through AndroidGameInputAdapter.
  */
 internal class AndroidGameSurfaceView(
     context: Context,
@@ -130,14 +130,10 @@ internal class AndroidGameSurfaceView(
         frameBuffer = shared
         if (frameThread?.isAlive == true) return
         frameThread = Thread({
-            var lastSequence = 0L
             while (!Thread.currentThread().isInterrupted) {
                 try {
                     val next = frameBuffer?.readLatestFrame()
-                    if (next != null) {
-                        lastFrame = next
-                        lastSequence++
-                    }
+                    if (next != null) lastFrame = next
                     val frame = lastFrame
                     if (frame != null && holder.surface.isValid) {
                         val canvas: Canvas? = runCatching { holder.lockCanvas() }.getOrNull()
