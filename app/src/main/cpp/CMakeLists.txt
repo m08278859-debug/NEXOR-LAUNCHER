@@ -26,12 +26,12 @@ FetchContent_Declare(
 )
 FetchContent_MakeAvailable(openal_soft)
 
-# GLFW 3.3.8 headers are used only to compile the official LWJGL 3.3.1 JNI
+# GLFW 3.4 headers are used only to compile the official LWJGL 3.3.1 JNI
 # wrappers. NEXOR supplies its own Android EGL-backed GLFW implementation.
 FetchContent_Declare(
     glfw_headers
     GIT_REPOSITORY https://github.com/glfw/glfw.git
-    GIT_TAG 3.3.8
+    GIT_TAG 3.4
     GIT_SHALLOW TRUE
 )
 FetchContent_GetProperties(glfw_headers)
