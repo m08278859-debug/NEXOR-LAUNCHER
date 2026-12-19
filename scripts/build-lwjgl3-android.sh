@@ -55,6 +55,7 @@ mkdir -p "$GENERATED_ROOT/glfw" "$GENERATED_ROOT/openal" "$GENERATED_ROOT/core"
 cp -R modules/lwjgl/glfw/src/generated/c/. "$GENERATED_ROOT/glfw/"
 cp -R modules/lwjgl/openal/src/generated/c/. "$GENERATED_ROOT/openal/"
 cp -R modules/lwjgl/core/src/main/c/. "$GENERATED_ROOT/core/"
+cp -R modules/lwjgl/core/src/generated/c/. "$GENERATED_ROOT/core/"
 test -n "$(find "$GENERATED_ROOT/glfw" -type f -name '*.c' -print -quit)"
 test -n "$(find "$GENERATED_ROOT/openal" -type f -name '*.c' -print -quit)"
 
