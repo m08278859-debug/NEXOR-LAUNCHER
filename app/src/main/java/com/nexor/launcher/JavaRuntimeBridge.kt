@@ -1,5 +1,7 @@
 package com.nexor.launcher
 
+import android.view.Surface
+
 /**
  * JNI gateway for the embedded Java runtime and native Android render/input host.
  */
@@ -46,6 +48,15 @@ internal object JavaRuntimeBridge {
 
     /** Returns and removes the oldest queued event, or null when empty. */
     external fun pollInputEvent(): String?
+
+    /** Loads the selected Android OpenGL/EGL provider for the native GLFW window. */
+    external fun prepareAndroidGameGraphics(glLibraryPath: String): String
+
+    /** Attaches the current Android Surface to the native GLFW window provider. */
+    external fun setAndroidGameSurface(surface: Surface, width: Int, height: Int): String
+
+    /** Notifies GLFW that Android destroyed the game surface. */
+    external fun clearAndroidGameSurface()
 
     /** Opens the Android OpenAL output device, creates a context and closes the probe session. */
     external fun probeOpenAlOutput(): String
