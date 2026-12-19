@@ -309,18 +309,16 @@ class MinecraftLaunchConfigurationBuilderTest {
         val instance = createVersion(root, versionId)
         val javaHome = createJavaRuntime(17)
         createLibrary(root, "org.lwjgl:lwjgl-glfw:3.3.1")
-        val launcherNativeDirectory = createNativeSet(
-            root,
-            listOf(
-                "liblwjgl.so",
-                "liblwjgl_opengl.so",
-                "liblwjgl_stb.so",
-                "liblwjgl_freetype.so",
-                "libglfw.so",
-                "libopenal.so",
-                "libmobileglues.so"
-            )
-        )
+        val launcherNativeDirectory = File(root, "apk-native").apply { mkdirs() }
+        listOf(
+            "liblwjgl.so",
+            "liblwjgl_opengl.so",
+            "liblwjgl_stb.so",
+            "liblwjgl_freetype.so",
+            "libglfw.so",
+            "libopenal.so",
+            "libmobileglues.so"
+        ).forEach { writeArm64Library(File(launcherNativeDirectory, it)) }
         val gameNativeDirectory = File(root, "native/android-arm64").apply { mkdirs() }
         val metadata = JSONObject(
             """
