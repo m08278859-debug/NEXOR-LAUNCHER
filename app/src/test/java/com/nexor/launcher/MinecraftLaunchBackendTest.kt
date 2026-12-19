@@ -11,15 +11,15 @@ class MinecraftLaunchBackendTest {
     val temporaryFolder = TemporaryFolder()
 
     @Test
-    fun glfwBackendIsNotReportedReadyWithoutAnAndroidAdapter() {
+    fun glfwBackendIsRegisteredButRequiresAllAndroidNativeLibraries() {
         val report = AndroidMinecraftBackendRegistry.inspect(
             MinecraftWindowingBackend.GLFW,
             temporaryFolder.newFolder("native-glfw")
         )
 
-        assertFalse(report.adapterImplemented)
+        assertTrue(report.adapterImplemented)
         assertFalse(report.isReady)
-        assertTrue(report.missingLibraries.isNotEmpty())
+        assertTrue(report.missingLibraries.contains("liblwjgl.so"))
         assertTrue(report.message.contains("GLFW"))
     }
 
