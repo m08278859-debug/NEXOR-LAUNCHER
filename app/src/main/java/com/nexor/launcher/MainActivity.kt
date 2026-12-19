@@ -333,6 +333,7 @@ private fun NexorApp() {
                         planStatus = planStatus,
                         planChecking = planChecking,
                         onInspectLaunchPlan = { inspectLaunchPlan() },
+                        onLaunch = { page = Page.GAME_SURFACE },
                         onVersions = { page = Page.VERSIONS }
                     )
                     Page.VERSIONS -> VersionsPage(
@@ -373,7 +374,11 @@ private fun NexorApp() {
                         onOpenGameSurface = { page = Page.GAME_SURFACE }
                     )
                     Page.GRAPHICS_TEST -> GraphicsTestPage()
-                    Page.GAME_SURFACE -> GameSurfacePage()
+                    Page.GAME_SURFACE -> GameSurfacePage(
+                        version = selectedVersion,
+                        playerName = playerName,
+                        onBack = { page = Page.HOME }
+                    )
                 }
                 Spacer(Modifier.height(18.dp))
             }
@@ -394,6 +399,7 @@ private fun HomePage(
     planStatus: String,
     planChecking: Boolean,
     onInspectLaunchPlan: () -> Unit,
+    onLaunch: () -> Unit,
     onVersions: () -> Unit
 ) {
     Text("ТВОЯ ИГРА. ТВОИ ПРАВИЛА.", color = Muted, fontSize = 11.sp, letterSpacing = 1.4.sp)
@@ -496,7 +502,17 @@ private fun HomePage(
                 }
             }
             Text(planStatus, color = Muted, fontSize = 11.sp)
-            Text("Это только проверка файлов. Для реального запуска нужны действительный сеанс Minecraft и Android-графический адаптер.", color = Muted, fontSize = 10.sp)
+            Button(
+                onClick = onLaunch,
+                modifier = Modifier.fillMaxWidth().height(52.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = Green, contentColor = Night),
+                shape = RoundedCornerShape(14.dp)
+            ) {
+                Icon(Icons.Default.PlayArrow, contentDescription = null)
+                Spacer(Modifier.width(8.dp))
+                Text("ЗАПУСТИТЬ MINECRAFT $version", fontWeight = FontWeight.Bold)
+            }
+            Text("Запуск использует локальный офлайн-профиль. Совместимость графики и драйвера проверяется экспериментально на устройстве.", color = Muted, fontSize = 10.sp)
         }
     }
     Spacer(Modifier.height(18.dp))
