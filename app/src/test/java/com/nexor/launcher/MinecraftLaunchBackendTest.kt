@@ -11,17 +11,16 @@ class MinecraftLaunchBackendTest {
     val temporaryFolder = TemporaryFolder()
 
     @Test
-    fun glfwBackendIsRegisteredButRequiresAllAndroidNativeLibraries() {
+    fun glfwUsesExternalProcessHostButStillRequiresArm64NativeLibraries() {
         val report = AndroidMinecraftBackendRegistry.inspect(
             MinecraftWindowingBackend.GLFW,
             temporaryFolder.newFolder("native-glfw")
         )
 
-        assertFalse(report.adapterImplemented)
+        assertTrue(report.adapterImplemented)
         assertFalse(report.isReady)
         assertTrue(report.missingLibraries.contains("liblwjgl.so"))
-        assertTrue(report.message.contains("ART"))
-        assertTrue(report.message.contains("одну JVM"))
+        assertTrue(report.message.contains("отдельной HotSpot JVM"))
     }
 
     @Test
