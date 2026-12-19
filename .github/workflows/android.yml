@@ -73,6 +73,10 @@ jobs:
         run: gradle --no-daemon :app:testDebugUnitTest
       - name: Build debug APK
         run: gradle --no-daemon :app:assembleDebug
+      - name: Verify packaged Android LWJGL JNI backends
+        env:
+          ANDROID_NDK: ${{ env.ANDROID_SDK_ROOT }}/ndk/28.2.13676358
+        run: bash scripts/verify-android-lwjgl-apk.sh
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
