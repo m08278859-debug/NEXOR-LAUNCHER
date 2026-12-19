@@ -1,6 +1,8 @@
 package com.nexor.launcher
 
 import java.io.File
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * Explicit capability report for each Minecraft windowing generation.
@@ -133,6 +135,18 @@ internal object MinecraftLaunchBackend {
         dependencyDirectory: File,
         launcherNativeLibraryDirectory: File? = null
     ): PreparedMinecraftLaunch {
+        // Stage the APK-owned native bundle before evaluating the backend report.
+        // The configuration builder repeats this idempotently for preflight flows.
+        if (plan.windowingBackend == MinecraftWindowingBackend.GLFW &&
+            launcherNativeLibraryDirectory != null
+        ) {
+            withContext(Dispatchers.IO) {
+                AndroidNativeLibraryStager.stage(
+                    launcherNativeLibraryDirectory,
+                    nativeLibraryDirectory
+                )
+            }
+        }
         val report = inspect(plan, nativeLibraryDirectory)
         AndroidMinecraftBackendRegistry.requireReady(report)
         val configuration = MinecraftLaunchConfigurationBuilder.build(
