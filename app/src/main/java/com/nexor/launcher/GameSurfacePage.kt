@@ -142,7 +142,7 @@ fun GameSurfacePage(
         if (preparing || gameStarted || !surfaceReady || !providerReady) return
         scope.launch {
             preparing = true
-            launchStatus = "Готовим Minecraft $version и Android LWJGL 3.3.1…"
+            launchStatus = if (modpack == null) "Готовим Minecraft $version и Android LWJGL 3.3.1…" else "Готовим сборку ${modpack.name} и её загрузчик…"
             try {
                 val gameDirectory = File(context.filesDir, "minecraft")
                 val targetGameVersion = modpack?.minecraftVersion ?: version
@@ -239,7 +239,7 @@ fun GameSurfacePage(
                 val selectedInstanceDirectory = if (modpack == null) {
                     gameDirectory
                 } else {
-                    File(ModpackStore.modsDirectory(gameDirectory, modpack.id).parentFile, "")
+                    ModpackStore.instanceDirectory(gameDirectory, modpack.id)
                 }
                 val plan = withContext(Dispatchers.IO) {
                     MinecraftLaunchPlanBuilder.build(
