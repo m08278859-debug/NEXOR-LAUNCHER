@@ -7,7 +7,7 @@ import org.junit.Test
 
 class AndroidMinecraftBackendReadinessTest {
     @Test
-    fun glfwBackendRemainsClosedUntilSeparateProcessHostExists() {
+    fun glfwBackendHasExternalProcessHostButStillNeedsNativeLibraries() {
         val directory = createTempDir(prefix = "nexor-backend-test-")
         try {
             val report = AndroidMinecraftBackendRegistry.inspect(
@@ -16,10 +16,10 @@ class AndroidMinecraftBackendReadinessTest {
                 launcherNativeLibraryDirectory = directory
             )
 
-            assertFalse(report.adapterImplemented)
+            assertTrue(report.adapterImplemented)
             assertFalse(report.isReady)
-            assertTrue(report.message.contains("ART"))
-            assertTrue(report.message.contains("одну JVM"))
+            assertTrue(report.missingLibraries.contains("liblwjgl.so"))
+            assertTrue(report.message.contains("отдельной HotSpot JVM"))
         } finally {
             directory.deleteRecursively()
         }
