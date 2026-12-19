@@ -43,7 +43,7 @@ fi
 export LWJGL_BUILD_ARCH=arm64
 cd "$WORK_ROOT/source/lwjgl3"
 ANT_FLAGS=()
-for binding in assimp bgfx cuda jawt jemalloc libdivide llvm lmdb lz4 meow meshoptimizer nanovg nfd nuklear odbc opengl opengles opencl openvr openxr opus par remotery rpmalloc shaderc spvc sse stb tinyexr tinyfd tootle vma vulkan xxhash yoga zstd; do
+for binding in assimp bgfx cuda jawt jemalloc libdivide llvm lmdb lz4 meow meshoptimizer nanovg nfd nuklear odbc opengles opencl openvr openxr opus par remotery rpmalloc shaderc spvc sse stb tinyexr tinyfd tootle vma xxhash yoga zstd; do
   ANT_FLAGS+=("-Dbinding.$binding=false")
 done
 ANT_FLAGS+=("-Dbinding.egl=true" "-Dbinding.opengl=true" "-Dbinding.vulkan=true" "-Dbinding.glfw=true" "-Dbinding.openal=true")
