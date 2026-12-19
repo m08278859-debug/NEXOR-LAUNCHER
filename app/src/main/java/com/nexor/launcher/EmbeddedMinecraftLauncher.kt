@@ -24,6 +24,18 @@ internal object EmbeddedMinecraftLauncher {
         dependencyDirectory: File
     ): PreparedMinecraftLaunch = withContext(Dispatchers.IO) {
         val invocation = EmbeddedJvmInvocationBuilder.build(configuration)
+        if (configuration.windowingBackend == MinecraftWindowingBackend.GLFW) {
+            val mobileGlues = File(configuration.nativeLibraryDirectory, "libmobileglues.so")
+            check(mobileGlues.isFile) {
+                "Android OpenGL provider MobileGlues is missing from the Minecraft profile"
+            }
+            val graphicsProvider = JavaRuntimeBridge.prepareAndroidGameGraphics(
+                mobileGlues.absolutePath
+            )
+            check(graphicsProvider.startsWith("OK:")) {
+                "Не удалось загрузить Android OpenGL/EGL provider: $graphicsProvider"
+            }
+        }
         val validation = JavaRuntimeBridge.validateRuntime(
             configuration.javaHome.absolutePath,
             dependencyDirectory.absolutePath
