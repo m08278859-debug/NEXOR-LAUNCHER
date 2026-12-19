@@ -147,9 +147,9 @@ internal object MinecraftLaunchConfigurationBuilder {
             "-Djava.library.path=${nativeDirectory.absolutePath}",
             "-Dorg.lwjgl.librarypath=${nativeDirectory.absolutePath}",
             // LWJGL 3.3.1 supports absolute paths through its *libname properties.
-            // GLFW and OpenAL use the exact process-wide libraries already
-            // loaded by libnexor_jvmbridge; the other LWJGL files are staged
-            // into this version-specific native directory.
+            // The child game process loads GLFW, OpenAL and MobileGlues from
+            // the APK-installed nativeLibraryDir. Other LWJGL bindings are
+            // staged into this version-specific native directory.
             "-Dorg.lwjgl.libname=${File(nativeDirectory, "liblwjgl.so").absolutePath}",
             "-Dorg.lwjgl.opengl.libname=${File(nativeDirectory, "liblwjgl_opengl.so").absolutePath}",
             "-Dorg.lwjgl.glfw.libname=${glfwLibrary.absolutePath}",
