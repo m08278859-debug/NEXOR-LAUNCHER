@@ -1,15 +1,25 @@
 package com.nexor.launcher
 
-import android.view.KeyEvent
-import android.view.MotionEvent
+import android.view.ViewGroup
+import android.widget.FrameLayout
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.weight
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -17,31 +27,50 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.json.JSONObject
 import java.io.File
 
 private val GameSurfacePanel = Color(0xFF151F1C)
 private val GameSurfaceMuted = Color(0xFF9BAAA3)
 private val GameSurfaceGreen = Color(0xFF55E39A)
+private val GameSurfaceRed = Color(0xFFFF7777)
 
 /**
- * Diagnostic page for the Android ANativeWindow -> GLFW lifecycle.
- * It deliberately does not start Minecraft; that requires the LWJGL 3
- * Android native bundle and a physical-device game launch test.
+ * Experimental Minecraft session host.
+ *
+ * The Android SurfaceView is connected to the EGL-backed GLFW layer. The
+ * Start button prepares the selected Mojang version and calls the embedded
+ * JVM's main class. This path remains experimental until it has been tested
+ * on a physical Android device.
  */
 @Composable
-fun GameSurfacePage() {
+fun GameSurfacePage(
+    version: String,
+    playerName: String,
+    onBack: () -> Unit
+) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var surfaceInfo by remember { mutableStateOf("Ожидаем Android Surface…") }
     var providerInfo by remember { mutableStateOf("Проверяем MobileGlues…") }
+    var surfaceReady by remember { mutableStateOf(false) }
+    var providerReady by remember { mutableStateOf(false) }
+    var launchStatus by remember { mutableStateOf("Нажми «Запустить Minecraft», когда окно будет готово.") }
+    var preparing by remember { mutableStateOf(false) }
+    var gameStarted by remember { mutableStateOf(false) }
 
     val gameInput = remember(context) {
         AndroidGameInputAdapter(
@@ -66,7 +95,36 @@ fun GameSurfacePage() {
         )
     }
 
+    val gameFrame = remember(context, gameInput) {
+        val surfaceView = AndroidGameSurfaceView(
+            context,
+            gameInput,
+            onStatus = { message ->
+                surfaceInfo = message
+                surfaceReady = message.startsWith("OK:")
+            }
+        )
+        val controls = AndroidVirtualGamepadView(context, gameInput)
+        FrameLayout(context).apply {
+            addView(
+                surfaceView,
+                FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT
+                )
+            )
+            addView(
+                controls,
+                FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT
+                )
+            )
+        }
+    }
+
     LaunchedEffect(Unit) {
+        providerReady = false
         providerInfo = withContext(Dispatchers.IO) {
             val library = File(context.applicationInfo.nativeLibraryDir, "libmobileglues.so")
             if (!library.isFile) {
@@ -77,64 +135,170 @@ fun GameSurfacePage() {
                 }.getOrElse { "ERROR: ${it.message ?: it.javaClass.simpleName}" }
             }
         }
+        providerReady = providerInfo.startsWith("OK:")
+    }
+
+    fun launchMinecraft() {
+        if (preparing || gameStarted || !surfaceReady || !providerReady) return
+        scope.launch {
+            preparing = true
+            launchStatus = "Готовим Minecraft $version и Android LWJGL 3.3.1…"
+            try {
+                val gameDirectory = File(context.filesDir, "minecraft")
+                val metadataFile = File(
+                    File(gameDirectory, "versions/$version"),
+                    "$version.effective.json"
+                )
+                val metadata = withContext(Dispatchers.IO) {
+                    check(metadataFile.isFile) {
+                        "Сначала установи Minecraft $version на вкладке «Версии»."
+                    }
+                    JSONObject(metadataFile.readText(Charsets.UTF_8))
+                }
+                val requestedJava = metadata.optJSONObject("javaVersion")?.optInt("majorVersion") ?: 8
+                val runtimeMajor = JavaRuntimeManager.runtimeMajorFor(requestedJava)
+                    ?: throw IllegalStateException(
+                        "Для Minecraft нужна Java $requestedJava; совместимый Android runtime не найден."
+                    )
+                check(JavaRuntimeManager.isInstalled(context.filesDir, runtimeMajor)) {
+                    "Сначала установи Android OpenJDK $runtimeMajor на главной странице."
+                }
+
+                launchStatus = "Проверяем библиотеки и собираем параметры JVM…"
+                val nativeDirectory = File(gameDirectory, "native/android-arm64")
+                val plan = withContext(Dispatchers.IO) {
+                    MinecraftLaunchPlanBuilder.build(
+                        versionId = version,
+                        metadata = metadata,
+                        gameDirectory = gameDirectory,
+                        runtimeHome = JavaRuntimeManager.runtimeHome(context.filesDir, runtimeMajor),
+                        playerName = playerName,
+                        width = gameFrame.width.takeIf { it > 0 },
+                        height = gameFrame.height.takeIf { it > 0 }
+                    )
+                }
+                check(plan.windowingBackend == MinecraftWindowingBackend.GLFW) {
+                    "Для этой версии выбран backend ${plan.windowingBackend.displayName}; сейчас подключён только LWJGL 3 / GLFW."
+                }
+                val prepared = MinecraftLaunchBackend.prepare(
+                    plan = plan,
+                    runtimeHome = JavaRuntimeManager.runtimeHome(context.filesDir, runtimeMajor),
+                    gameRoot = gameDirectory,
+                    nativeLibraryDirectory = nativeDirectory,
+                    dependencyDirectory = JavaRuntimeManager.dependencyDirectory(
+                        context.filesDir,
+                        runtimeMajor
+                    ),
+                    launcherNativeLibraryDirectory = File(context.applicationInfo.nativeLibraryDir)
+                )
+                preparing = false
+                gameStarted = true
+                launchStatus = "JVM запущена. Если драйвер совместим, появится меню Minecraft…"
+
+                // Minecraft's GLFW window/context is created on this dedicated
+                // thread. ANativeWindow was attached before the button was enabled.
+                val result = withContext(Dispatchers.IO) {
+                    EmbeddedMinecraftLauncher.runOnCurrentThread(prepared)
+                }
+                launchStatus = result
+            } catch (error: Exception) {
+                launchStatus = "Не удалось запустить Minecraft: ${error.message ?: error.javaClass.simpleName}"
+                gameStarted = false
+            } finally {
+                preparing = false
+            }
+        }
     }
 
     Column(
         modifier = Modifier.fillMaxSize(),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        Text("ANDROID GLFW / EGL", color = Color.White, fontSize = 21.sp)
-        Text(
-            "Проверка настоящего Android-окна, которое GLFW сможет использовать для EGL-контекста.",
-            color = GameSurfaceMuted,
-            fontSize = 12.sp
-        )
-        Surface(
-            color = GameSurfacePanel,
-            shape = RoundedCornerShape(18.dp),
-            modifier = Modifier.fillMaxWidth()
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            OutlinedButton(
+                onClick = onBack,
+                enabled = !preparing && !gameStarted,
+                shape = RoundedCornerShape(12.dp)
+            ) {
+                Icon(Icons.Default.ArrowBack, contentDescription = null)
+                Spacer(Modifier.height(2.dp))
+                Text("Назад")
+            }
+            Spacer(Modifier.weight(1f))
+            Text(
+                "MINECRAFT $version",
+                color = GameSurfaceGreen,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold
+            )
+        }
+
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f)
         ) {
             AndroidView(
-                factory = {
-                    AndroidGameSurfaceView(
-                        it,
-                        gameInput,
-                        onStatus = { message -> surfaceInfo = message }
-                    )
+                factory = { gameFrame },
+                modifier = Modifier.fillMaxSize()
+            )
+        }
+
+        Surface(
+            color = GameSurfacePanel,
+            shape = RoundedCornerShape(14.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Text(
+                    if (surfaceReady) "ANDROID WINDOW: READY" else "ANDROID WINDOW: WAITING",
+                    color = if (surfaceReady) GameSurfaceGreen else GameSurfaceMuted,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(surfaceInfo, color = Color.White, fontSize = 11.sp)
+                Text(
+                    providerInfo,
+                    color = if (providerReady) GameSurfaceGreen else GameSurfaceMuted,
+                    fontSize = 10.sp
+                )
+                Text(
+                    launchStatus,
+                    color = if (launchStatus.startsWith("Не удалось")) GameSurfaceRed else Color.White,
+                    fontSize = 11.sp
+                )
+            }
+        }
+
+        Button(
+            onClick = { launchMinecraft() },
+            enabled = surfaceReady && providerReady && !preparing && !gameStarted,
+            modifier = Modifier.fillMaxWidth().height(54.dp),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = GameSurfaceGreen,
+                contentColor = Color(0xFF0B1110)
+            ),
+            shape = RoundedCornerShape(14.dp)
+        ) {
+            Icon(Icons.Default.PlayArrow, contentDescription = null)
+            Spacer(Modifier.height(2.dp))
+            Text(
+                when {
+                    preparing -> "ПОДГОТОВКА…"
+                    gameStarted -> "СЕАНС ЗАПУЩЕН"
+                    else -> "ЗАПУСТИТЬ MINECRAFT"
                 },
-                modifier = Modifier.fillMaxWidth().height(300.dp)
+                fontWeight = FontWeight.Bold
             )
         }
-        Text("OPENGL/EGL PROVIDER", color = GameSurfaceGreen, fontSize = 10.sp)
-        Surface(
-            color = GameSurfacePanel,
-            shape = RoundedCornerShape(14.dp),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Text(
-                providerInfo,
-                color = Color.White,
-                fontSize = 12.sp,
-                modifier = Modifier.padding(14.dp)
-            )
-        }
-        Text("ANDROID WINDOW", color = GameSurfaceGreen, fontSize = 10.sp)
-        Surface(
-            color = GameSurfacePanel,
-            shape = RoundedCornerShape(14.dp),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Text(
-                surfaceInfo,
-                color = Color.White,
-                fontSize = 12.sp,
-                modifier = Modifier.padding(14.dp)
-            )
-        }
+
         Text(
-            "Это проверка оконного адаптера, а не запуск Minecraft. Игровая JVM пока не подключена к GLFW и MobileGlues; запуск останется закрытым до сборки нативных библиотек LWJGL 3 и проверки реальной игры.",
+            "Экспериментальный запуск Minecraft Java через локальную JVM, LWJGL 3.3.1, Android GLFW/EGL и MobileGlues. Совместимость с устройством ещё предстоит проверить.",
             color = GameSurfaceMuted,
-            fontSize = 11.sp
+            fontSize = 10.sp
         )
     }
 }
