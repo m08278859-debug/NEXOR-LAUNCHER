@@ -74,11 +74,11 @@ class MinecraftLaunchConfigurationBuilderTest {
             listOf(
                 "liblwjgl.so",
                 "liblwjgl_opengl.so",
-                "liblwjgl_glfw.so",
+                "liblwjgl_stb.so",
+                "liblwjgl_freetype.so",
                 "libglfw.so",
-                "liblwjgl_openal.so",
                 "libopenal.so",
-                "liblwjgl_stb.so"
+                "libmobileglues.so"
             )
         )
         val metadata = JSONObject(
@@ -192,9 +192,8 @@ class MinecraftLaunchConfigurationBuilderTest {
             listOf(
                 "liblwjgl.so",
                 "liblwjgl_opengl.so",
-                "liblwjgl_openal.so",
-                "libopenal.so",
-                "liblwjgl_stb.so"
+                "liblwjgl_stb.so",
+                "libopenal.so"
             )
         )
         val metadata = JSONObject(
@@ -268,11 +267,11 @@ class MinecraftLaunchConfigurationBuilderTest {
             listOf(
                 "liblwjgl.so",
                 "liblwjgl_opengl.so",
-                "liblwjgl_glfw.so",
+                "liblwjgl_stb.so",
+                "liblwjgl_freetype.so",
                 "libglfw.so",
-                "liblwjgl_openal.so",
                 "libopenal.so",
-                "liblwjgl_stb.so"
+                "libmobileglues.so"
             )
         )
         val metadata = JSONObject(
