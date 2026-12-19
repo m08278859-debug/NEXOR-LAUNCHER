@@ -59,6 +59,35 @@ class JavaRuntimeCompatibilityTest {
     }
 
     @Test
+    fun acceptsHotspotRuntimeWithoutCommandLineJavaWrapper() {
+        val staging = java.nio.file.Files.createTempDirectory("nexor-runtime-test").toFile()
+        try {
+            val home = java.io.File(staging, "jdk-17")
+            check(home.mkdirs())
+            java.io.File(home, "release").writeText("JAVA_VERSION=\"17.0.21\"\\n")
+
+            val vm = java.io.File(home, "lib/server/libjvm.so")
+            check(vm.parentFile?.mkdirs() == true)
+            val elf = ByteArray(20)
+            elf[0] = 0x7f.toByte()
+            elf[1] = 'E'.code.toByte()
+            elf[2] = 'L'.code.toByte()
+            elf[3] = 'F'.code.toByte()
+            elf[4] = 2 // ELFCLASS64
+            elf[5] = 1 // little-endian
+            elf[6] = 1 // current ELF version
+            elf[16] = 3 // ET_DYN shared library
+            elf[18] = 183.toByte() // EM_AARCH64
+            vm.writeBytes(elf)
+
+            assertTrue(!java.io.File(home, "bin/java").exists())
+            assertEquals(home, JavaRuntimeManager.findRuntimeHome(staging, 17))
+        } finally {
+            staging.deleteRecursively()
+        }
+    }
+
+    @Test
     fun resolvesModernAndLegacyAndroidHotspotLayouts() {
         val modern = java.io.File.createTempFile("runtime-modern", "dir")
         modern.delete()
