@@ -7,9 +7,9 @@ import kotlinx.coroutines.withContext
 /**
  * Explicit capability report for each Minecraft windowing generation.
  *
- * NEXOR now has a reusable Android EGL render-thread host and Android-to-GLFW
- * key translation. The registry still blocks Minecraft until the GLFW native
- * ABI, desktop-GL compatibility and Android audio path are implemented and tested.
+ * NEXOR has an Android EGL Surface bridge, GLFW input mapping, LWJGL 3.3.1,
+ * MobileGlues and OpenAL Soft. The capability gate checks the required ARM64
+ * files; actual Minecraft rendering still requires a physical-device test.
  */
 internal data class AndroidBackendReport(
     val backend: MinecraftWindowingBackend,
@@ -124,9 +124,8 @@ internal object AndroidMinecraftBackendRegistry {
 }
 
 /**
- * The launch pipeline owns validation and JVM preparation; the platform
- * adapter must later provide the GL thread and Android surface before the
- * existing EmbeddedMinecraftLauncher.runOnCurrentThread() can be called.
+ * GameSurfacePage attaches the Android Surface before preparing the JVM, then
+ * executes the prepared Minecraft main class on its dedicated game thread.
  */
 internal object MinecraftLaunchBackend {
     fun inspect(
