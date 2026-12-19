@@ -4,7 +4,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 WORK_ROOT="${RUNNER_TEMP:-/tmp}/nexor-lwjgl3-android"
 WRAPPER_SHA="5a157e0d2a33b215aa84458afe879177bc3ba322"
-LWJGL_SHA="ad602750ad87939276d1889b28a757061e90715"
+LWJGL_SHA="ad602750ad87939276d1889b28a757061e90715b"
 NDK="${ANDROID_NDK:-${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}/ndk/28.2.13676358}"
 OUT="$ROOT/app/src/main/jniLibs/arm64-v8a"
 
