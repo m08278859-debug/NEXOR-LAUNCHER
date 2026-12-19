@@ -68,16 +68,18 @@ internal object AndroidMinecraftBackendRegistry {
             }.exceptionOrNull()?.let { "$name: ${it.message ?: "неверный ELF"}" }
         }
 
-        // The EGL host is only one platform layer, not a complete LWJGL backend.
-        // Keep this false until GLFW, the required GL API and audio are wired and tested.
-        val implemented = false
+        // The Android GLFW/EGL surface bridge, LWJGL 3.3.1 native build,
+        // MobileGlues GL provider and OpenAL Soft provider are now part of the
+        // ARM64 backend. Missing/invalid files still keep the capability closed.
+        // Physical-device launch validation remains a separate release gate.
+        val implemented = backend == MinecraftWindowingBackend.GLFW
         val message = when {
             backend == MinecraftWindowingBackend.UNKNOWN ->
                 "Не удалось определить графический API игры."
             backend == MinecraftWindowingBackend.LEGACY_LWJGL2 ->
                 "Android-адаптер LWJGL 2 (окно, OpenGL, ввод и звук) ещё не реализован."
             backend == MinecraftWindowingBackend.GLFW ->
-                "Android EGL host и преобразование клавиш готовы; GLFW ABI, OpenGL compatibility и OpenAL для LWJGL 3 ещё не подключены."
+                "Android GLFW/EGL, LWJGL 3.3.1, MobileGlues и OpenAL Soft подключены. Первый запуск остаётся экспериментальным до проверки на устройстве."
             backend == MinecraftWindowingBackend.SDL3 ->
                 "SDL3 Android glue, Vulkan/OpenGL, ввод и звук ещё не интегрированы."
             else -> "Android-графический backend недоступен."
