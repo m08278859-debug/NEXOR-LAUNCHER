@@ -55,7 +55,8 @@ jobs:
           mkdir -p app/src/main/jniLibs/arm64-v8a
           unzip -p "$APK" lib/arm64-v8a/libmobileglues.so > app/src/main/jniLibs/arm64-v8a/libmobileglues.so
           test -s app/src/main/jniLibs/arm64-v8a/libmobileglues.so
-          "$ANDROID_NDK_LATEST_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf" -h app/src/main/jniLibs/arm64-v8a/libmobileglues.so | grep -q AArch64
+          NDK="$ANDROID_SDK_ROOT/ndk/28.2.13676358"
+          "$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf" -h app/src/main/jniLibs/arm64-v8a/libmobileglues.so | grep -q AArch64
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
