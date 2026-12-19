@@ -1,7 +1,11 @@
 package com.nexor.launcher
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Rect
 import android.graphics.PixelFormat
 import android.view.KeyEvent
 import android.view.MotionEvent
@@ -21,8 +25,10 @@ internal class AndroidGameSurfaceView(
     private val onStatus: (String) -> Unit
 ) : SurfaceView(context), SurfaceHolder.Callback {
 
-    @Volatile
-    private var nativeSurfaceAttached = false
+    @Volatile private var frameBuffer: SharedGameFrameBuffer? = null
+    @Volatile private var frameThread: Thread? = null
+    @Volatile private var lastFrame: Bitmap? = null
+    private val framePaint = Paint(Paint.FILTER_BITMAP_FLAG)
 
     init {
         setBackgroundColor(Color.BLACK)
@@ -34,7 +40,7 @@ internal class AndroidGameSurfaceView(
     }
 
     override fun surfaceCreated(holder: SurfaceHolder) {
-        attachSurface(holder)
+        onStatus("OK: экран Android готов принимать кадры отдельной JVM.")
     }
 
     override fun surfaceChanged(
@@ -43,14 +49,12 @@ internal class AndroidGameSurfaceView(
         width: Int,
         height: Int
     ) {
-        attachSurface(holder, width, height)
+        onStatus("OK: экран Android · ${width}×${height}; готов к выводу Minecraft.")
     }
 
     override fun surfaceDestroyed(holder: SurfaceHolder) {
-        nativeSurfaceAttached = false
-        runCatching { JavaRuntimeBridge.clearAndroidGameSurface() }
         input.releaseAll()
-        onStatus("Android уничтожил игровую поверхность. GLFW получил событие потери окна.")
+        onStatus("Экран Android временно скрыт; игровой процесс продолжает работать.")
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
@@ -115,33 +119,63 @@ internal class AndroidGameSurfaceView(
     }
 
     override fun onDetachedFromWindow() {
-        if (nativeSurfaceAttached) {
-            nativeSurfaceAttached = false
-            runCatching { JavaRuntimeBridge.clearAndroidGameSurface() }
-        }
+        stopFrameStreaming()
         input.releaseAll()
         holder.removeCallback(this)
         super.onDetachedFromWindow()
     }
 
-    private fun attachSurface(holder: SurfaceHolder, requestedWidth: Int = width, requestedHeight: Int = height) {
-        val surface = holder.surface
-        val w = requestedWidth.coerceAtLeast(1)
-        val h = requestedHeight.coerceAtLeast(1)
-        if (!surface.isValid) {
-            onStatus("Android Surface пока недоступна.")
-            return
-        }
-        val result = runCatching {
-            JavaRuntimeBridge.setAndroidGameSurface(surface, w, h)
-        }.getOrElse { "ERROR: ${it.message ?: it.javaClass.simpleName}" }
-        nativeSurfaceAttached = result.startsWith("OK:")
-        onStatus(
-            if (nativeSurfaceAttached) {
-                "OK: ANativeWindow подключён к GLFW · ${w}×${h}. EGL-контекст создаёт игровой render thread."
-            } else {
-                result
+    /** Starts the UI-side copy loop for frames written by the child JVM. */
+    fun startFrameStreaming(shared: SharedGameFrameBuffer) {
+        frameBuffer = shared
+        if (frameThread?.isAlive == true) return
+        frameThread = Thread({
+            var lastSequence = 0L
+            while (!Thread.currentThread().isInterrupted) {
+                try {
+                    val next = frameBuffer?.readLatestFrame()
+                    if (next != null) {
+                        lastFrame = next
+                        lastSequence++
+                    }
+                    val frame = lastFrame
+                    if (frame != null && holder.surface.isValid) {
+                        val canvas: Canvas? = runCatching { holder.lockCanvas() }.getOrNull()
+                        if (canvas != null) {
+                            try {
+                                canvas.drawColor(Color.BLACK)
+                                canvas.drawBitmap(
+                                    frame,
+                                    null,
+                                    Rect(0, 0, canvas.width, canvas.height),
+                                    framePaint
+                                )
+                            } finally {
+                                runCatching { holder.unlockCanvasAndPost(canvas) }
+                            }
+                        }
+                    }
+                    Thread.sleep(33)
+                } catch (_: InterruptedException) {
+                    Thread.currentThread().interrupt()
+                } catch (error: Exception) {
+                    onStatus("ERROR: ошибка вывода кадра: ${error.message ?: error.javaClass.simpleName}")
+                    try { Thread.sleep(100) } catch (_: InterruptedException) {
+                        Thread.currentThread().interrupt()
+                    }
+                }
             }
-        )
+        }, "NEXOR-Frame-Output").apply {
+            isDaemon = true
+            start()
+        }
+        onStatus("OK: включён вывод кадров из отдельного игрового процесса.")
+    }
+
+    fun stopFrameStreaming() {
+        frameThread?.interrupt()
+        frameThread = null
+        frameBuffer = null
+        lastFrame = null
     }
 }
