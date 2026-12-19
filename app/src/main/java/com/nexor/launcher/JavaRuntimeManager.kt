@@ -201,7 +201,7 @@ object JavaRuntimeManager {
 
             val extractedHome = findRuntimeHome(staging, javaMajor)
                 ?: throw IllegalStateException(
-                    "В архиве Java $javaMajor не найден ARM64 runtime с bin/java, release и HotSpot libjvm.so"
+                    "В архиве Java $javaMajor не найден ARM64 runtime с release и HotSpot libjvm.so"
                 )
 
             if (destination.exists()) deleteTree(destination.toPath())
@@ -344,14 +344,19 @@ object JavaRuntimeManager {
         }
     }
 
-    private fun findRuntimeHome(staging: File, javaMajor: Int): File? =
+    /**
+     * The game is launched by the APK-bundled native host, which loads libjvm.so
+     * directly in a separate process. A bin/java wrapper is therefore not
+     * required to run Minecraft and must not prevent a valid HotSpot runtime
+     * from being installed.
+     */
+    internal fun findRuntimeHome(staging: File, javaMajor: Int): File? =
         staging.walkTopDown()
             .filter { it.isDirectory }
             .firstOrNull { candidate ->
                 val release = File(candidate, "release")
-                val java = File(candidate, "bin/java")
                 val vm = hotspotLibrary(candidate)
-                release.isFile && java.isFile && vm != null &&
+                release.isFile && vm != null &&
                     runCatching {
                         AndroidElfVerifier.requireArm64SharedLibrary(vm)
                         versionMatches(release.readText(), javaMajor)
