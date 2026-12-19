@@ -208,7 +208,7 @@ static int nexor_map_framebuffer(void) {
 }
 
 static void nexor_handle_input_line(char* line) {
-    int a = 0, b = 0, c = 0;
+    int a = 0, b = 0;
     double x = 0.0, y = 0.0;
     if (sscanf(line, "KEY|%d|%d", &a, &b) == 2) smc_push_event(1, a, 0.0, b);
     else if (sscanf(line, "CHAR|%d", &a) == 1) smc_push_event(2, a, 0.0, 0);
@@ -428,6 +428,17 @@ EXPORT void glfwSwapBuffers(void* w) {
             if (pre_frame) pre_frame();
         }
         (void)nexor_publish_frame();
+        if (g4_inited) {
+            static void (*post_frame)(void) = NULL;
+            static int post_looked_up = 0;
+            if (!post_looked_up) { post_looked_up = 1; post_frame = (void (*)(void))dlsym(G.gl_lib, "gl4es_post_swap"); }
+            if (post_frame) post_frame();
+        }
+        // Pbuffer has no Android BufferQueue; swap only advances the EGL surface
+        // after the current image has already been copied into shared memory.
+        if (eglSwapBuffers(G.dpy, G.surf) != EGL_TRUE) {
+            ELOG("eglSwapBuffers on pbuffer returned 0x%x", eglGetError());
+        }
         g_swapT += now() - ts_frame;
         if (g_fps > 0) {
             double target = 1.0 / g_fps, t = now(), wait = g_lastFrame + target - t;
