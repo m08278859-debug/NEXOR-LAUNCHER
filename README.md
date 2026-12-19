@@ -33,10 +33,14 @@ The app can install ARM64 Android OpenJDK runtimes for Java 8, 17, 21 and 25.
 Archives are hash-checked before extraction. Runtime selection follows each
 Minecraft version's declared Java requirement where metadata provides it.
 
-Android's launcher UI runs on ART. Minecraft is now started as a child OS
-process by executing the selected runtime's `bin/java`, so HotSpot is no longer
-loaded into the ART process. The child receives the Mojang classpath and game
-arguments directly (without a shell), plus the native-library search path.
+The launcher UI remains on ART. A small ARM64 PIE executable named
+`libnexor_gamehost.so` is built into the APK and extracted into
+`ApplicationInfo.nativeLibraryDir`. This APK-bundled host is launched as a
+separate child process; it loads the selected Android HotSpot runtime's
+`libjvm.so` with `dlopen()` and creates the game VM there. The downloaded
+runtime's `bin/java` is not executed from the writable app data directory.
+The host receives the Mojang classpath and game arguments directly, without
+a shell, plus the native-library search path.
 
 A local abstract Unix-domain socket transports input and process status. A
 file-backed shared-memory ring transports RGBA frames from an EGL pbuffer in
@@ -45,12 +49,12 @@ limited to 640×360 to reduce readback and memory-copy cost on weaker phones.
 The UI copies frames to the Android window at a capped refresh rate.
 
 This is an experimental process/frame transport implementation, not proof
-that every runtime can execute from app-private storage or that MobileGlues
-supports pbuffer rendering on every device. Android may reject execution of
-the downloaded `bin/java`; MobileGlues may not expose a compatible pbuffer;
-and modern Minecraft may require GL functions the compatibility layer does
-not provide. Those are reported as runtime failures rather than silently
-presented as a successful game session.
+that every downloaded HotSpot runtime can be loaded on every device or that
+MobileGlues supports pbuffer rendering everywhere. The Android linker may
+reject a runtime library or one of its dependencies; MobileGlues may not
+expose a compatible pbuffer; and modern Minecraft may require GL functions
+the compatibility layer does not provide. Those are reported as runtime
+failures rather than silently presented as a successful game session.
 
 ## Graphics and input diagnostics
 
