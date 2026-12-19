@@ -1,4 +1,5 @@
 #include <jni.h>
+#include <jni.h> // Keep JNI version constants available across NDK headers
 
 #include <dirent.h>
 #include <dlfcn.h>
@@ -191,7 +192,7 @@ int runMinecraft(const HostArguments& arguments) {
     }
 
     JavaVMInitArgs vmArguments{};
-    vmArguments.version = JNI_VERSION_1_8;
+    vmArguments.version = JNI_VERSION_1_6;
     vmArguments.nOptions = static_cast<jint>(options.size());
     vmArguments.options = options.empty() ? nullptr : options.data();
     vmArguments.ignoreUnrecognized = JNI_FALSE;
