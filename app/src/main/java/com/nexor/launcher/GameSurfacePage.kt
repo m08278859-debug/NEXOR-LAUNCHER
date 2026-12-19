@@ -84,7 +84,7 @@ fun GameSurfacePage(
                 activeGame?.session?.sendInput("KEY|$keyCode|$action")
             },
             touchSink = { _, _, _, _ -> },
-            mouseMoveSink = { dx, dy, _, _ ->
+            mouseMoveSink = { dx, dy, x, y ->
                 activeGame?.session?.sendInput("MOVE|$dx|$dy|$x|$y")
             },
             mouseButtonSink = { button, action, x, y ->
