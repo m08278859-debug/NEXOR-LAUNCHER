@@ -314,7 +314,7 @@ private fun NexorApp() {
                     }
                     Spacer(Modifier.weight(1f))
                     Surface(color = Green.copy(alpha = .12f), shape = RoundedCornerShape(20.dp)) {
-                        Text("ALPHA 0.9.5", color = Green, modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        Text("ALPHA 0.9.6", color = Green, modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp), fontSize = 10.sp, fontWeight = FontWeight.Bold)
                     }
                 }
                 Spacer(Modifier.height(24.dp))
@@ -1532,11 +1532,19 @@ private fun ColumnScope.SettingsPage(
             Text("ПРОВЕРИТЬ OPENGL ES", fontWeight = FontWeight.Bold)
         }
         FeatureCard(Icons.Default.Info, "О приложении", "NEXOR LAUNCHER · Alpha 0.9.5")
-        Text(
-            "Оконный EGL/GLFW-слой основан на Mobilix Launcher for Minecraft by Kumolix.",
-            color = Muted,
-            fontSize = 10.sp
-        )
+        val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
+        TextButton(
+            onClick = {
+                uriHandler.openUri("https://github.com/Kumolix/Mobilix-Launcher-for-Minecraft")
+            },
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text(
+                "Основано на Mobilix Launcher for Minecraft by Kumolix · исходный проект",
+                color = Muted,
+                fontSize = 10.sp
+            )
+        }
         TextButton(onClick = onOpenGameSurface, modifier = Modifier.fillMaxWidth()) {
             Icon(Icons.Default.Gamepad, contentDescription = null)
             Spacer(Modifier.width(8.dp))
