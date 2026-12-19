@@ -59,6 +59,7 @@ private val GameSurfaceRed = Color(0xFFFF7777)
 fun GameSurfacePage(
     version: String,
     playerName: String,
+    modpack: ModpackProfile? = null,
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
@@ -144,36 +145,112 @@ fun GameSurfacePage(
             launchStatus = "Готовим Minecraft $version и Android LWJGL 3.3.1…"
             try {
                 val gameDirectory = File(context.filesDir, "minecraft")
+                val targetGameVersion = modpack?.minecraftVersion ?: version
+                val launchProfileId = if (modpack == null) {
+                    targetGameVersion
+                } else {
+                    check(withContext(Dispatchers.IO) {
+                        ModpackStore.list(gameDirectory).any { it.id == modpack.id && it == modpack }
+                    }) { "Сборка не найдена или её профиль был изменён." }
+                    val baseMetadataFile = File(
+                        File(gameDirectory, "versions/$targetGameVersion"),
+                        "$targetGameVersion.effective.json"
+                    )
+                    val baseMetadata = withContext(Dispatchers.IO) {
+                        check(baseMetadataFile.isFile) {
+                            "Сначала установи Minecraft $targetGameVersion на вкладке «Версии»."
+                        }
+                        JSONObject(baseMetadataFile.readText(Charsets.UTF_8))
+                    }
+                    val baseJava = baseMetadata.optJSONObject("javaVersion")?.optInt("majorVersion") ?: 8
+                    val installerRuntimeMajor = JavaRuntimeManager.runtimeMajorFor(baseJava)
+                        ?: throw IllegalStateException("Для Minecraft нужна Java $baseJava; Android runtime не найден.")
+                    check(JavaRuntimeManager.isInstalled(context.filesDir, installerRuntimeMajor)) {
+                        "Сначала установи Android OpenJDK $installerRuntimeMajor на главной странице."
+                    }
+                    val installerRuntime = JavaRuntimeManager.runtimeHome(context.filesDir, installerRuntimeMajor)
+                    val progress: suspend (String) -> Unit = { message ->
+                        withContext(Dispatchers.Main.immediate) { launchStatus = message }
+                    }
+                    val installedProfile = when (modpack.loader) {
+                        "fabric" -> withContext(Dispatchers.IO) {
+                            FabricProfileInstaller.findInstalledProfile(targetGameVersion, gameDirectory)
+                        }?.takeIf { File(gameDirectory, "versions/$it/$it.effective.json").isFile }
+                            ?: FabricProfileInstaller.install(targetGameVersion, gameDirectory, progress).profileId
+                        "quilt" -> withContext(Dispatchers.IO) {
+                            QuiltProfileInstaller.findInstalledProfile(targetGameVersion, gameDirectory)
+                        }?.takeIf { File(gameDirectory, "versions/$it/$it.effective.json").isFile }
+                            ?: QuiltProfileInstaller.install(targetGameVersion, gameDirectory, progress).profileId
+                        "forge" -> withContext(Dispatchers.IO) {
+                            ForgeNeoForgeInstaller.findInstalledProfileId(
+                                gameDirectory, targetGameVersion, ExternalModLoader.FORGE
+                            )
+                        }?.takeIf { File(gameDirectory, "versions/$it/$it.effective.json").isFile }
+                            ?: ForgeNeoForgeInstaller.install(
+                                ExternalModLoader.FORGE,
+                                targetGameVersion,
+                                gameDirectory,
+                                installerRuntime,
+                                progress
+                            ).profileId
+                        "neoforge" -> withContext(Dispatchers.IO) {
+                            ForgeNeoForgeInstaller.findInstalledProfileId(
+                                gameDirectory, targetGameVersion, ExternalModLoader.NEOFORGE
+                            )
+                        }?.takeIf { File(gameDirectory, "versions/$it/$it.effective.json").isFile }
+                            ?: ForgeNeoForgeInstaller.install(
+                                ExternalModLoader.NEOFORGE,
+                                targetGameVersion,
+                                gameDirectory,
+                                installerRuntime,
+                                progress
+                            ).profileId
+                        else -> throw IllegalStateException("Неизвестный загрузчик сборки: ${modpack.loader}")
+                    }
+                    val modsDirectory = withContext(Dispatchers.IO) {
+                        ModpackStore.modsDirectory(gameDirectory, modpack.id)
+                    }
+                    check(modsDirectory.isDirectory && modsDirectory.parentFile?.isDirectory == true) {
+                        "Папка модов сборки не создана."
+                    }
+                    installedProfile
+                }
                 val metadataFile = File(
-                    File(gameDirectory, "versions/$version"),
-                    "$version.effective.json"
+                    File(gameDirectory, "versions/$launchProfileId"),
+                    "$launchProfileId.effective.json"
                 )
                 val metadata = withContext(Dispatchers.IO) {
                     check(metadataFile.isFile) {
-                        "Сначала установи Minecraft $version на вкладке «Версии»."
+                        "Эффективный JSON профиля $launchProfileId не найден."
                     }
                     JSONObject(metadataFile.readText(Charsets.UTF_8))
                 }
                 val requestedJava = metadata.optJSONObject("javaVersion")?.optInt("majorVersion") ?: 8
                 val runtimeMajor = JavaRuntimeManager.runtimeMajorFor(requestedJava)
                     ?: throw IllegalStateException(
-                        "Для Minecraft нужна Java $requestedJava; совместимый Android runtime не найден."
+                        "Для этого профиля нужна Java $requestedJava; совместимый Android runtime не найден."
                     )
                 check(JavaRuntimeManager.isInstalled(context.filesDir, runtimeMajor)) {
                     "Сначала установи Android OpenJDK $runtimeMajor на главной странице."
                 }
 
-                launchStatus = "Проверяем библиотеки и собираем параметры JVM…"
+                launchStatus = "Проверяем библиотеки сборки и собираем параметры JVM…"
                 val nativeDirectory = File(gameDirectory, "native/android-arm64")
+                val selectedInstanceDirectory = if (modpack == null) {
+                    gameDirectory
+                } else {
+                    File(ModpackStore.modsDirectory(gameDirectory, modpack.id).parentFile, "")
+                }
                 val plan = withContext(Dispatchers.IO) {
                     MinecraftLaunchPlanBuilder.build(
-                        versionId = version,
+                        versionId = launchProfileId,
                         metadata = metadata,
                         gameDirectory = gameDirectory,
                         runtimeHome = JavaRuntimeManager.runtimeHome(context.filesDir, runtimeMajor),
                         playerName = playerName,
                         width = gameFrame.width.takeIf { it > 0 },
-                        height = gameFrame.height.takeIf { it > 0 }
+                        height = gameFrame.height.takeIf { it > 0 },
+                        instanceDirectory = selectedInstanceDirectory
                     )
                 }
                 check(plan.windowingBackend == MinecraftWindowingBackend.GLFW) {
@@ -228,7 +305,7 @@ fun GameSurfacePage(
             }
             Spacer(Modifier.weight(1f))
             Text(
-                "MINECRAFT $version",
+                if (modpack == null) "MINECRAFT $version" else "СБОРКА · ${modpack.name}",
                 color = GameSurfaceGreen,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Bold
@@ -295,7 +372,8 @@ fun GameSurfacePage(
         }
 
         Text(
-            "Экспериментальный запуск Minecraft Java через локальную JVM, LWJGL 3.3.1, Android GLFW/EGL и MobileGlues. Совместимость с устройством ещё предстоит проверить.",
+            if (modpack == null) "Экспериментальный запуск Minecraft Java через локальную JVM, LWJGL 3.3.1, Android GLFW/EGL и MobileGlues. Совместимость с устройством ещё предстоит проверить."
+            else "Запускается изолированная сборка с загрузчиком ${modpack.loader.uppercase()} и её папкой mods. Совместимость графики и сам запуск ещё предстоит проверить на телефоне.",
             color = GameSurfaceMuted,
             fontSize = 10.sp
         )
