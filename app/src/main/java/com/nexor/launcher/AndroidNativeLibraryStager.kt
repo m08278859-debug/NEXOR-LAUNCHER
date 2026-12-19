@@ -8,7 +8,7 @@ import java.io.File
  * app JNI bridge already loads them; Minecraft must reuse those same instances.
  */
 internal object AndroidNativeLibraryStager {
-    // These two libraries are also DT_NEEDED dependencies of the app's JNI
+    // These libraries are also dependencies or dynamically loaded providers of the app's JNI
     // bridge. Keep one process-wide instance so the Surface/EGL and GL-provider state, plus OpenAL device state, are shared
     // with Minecraft's LWJGL loader.
     private val processSharedLibraries = setOf("libglfw.so", "libopenal.so", "libmobileglues.so")
