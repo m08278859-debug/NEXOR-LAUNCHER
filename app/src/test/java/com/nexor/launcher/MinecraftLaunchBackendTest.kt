@@ -17,10 +17,11 @@ class MinecraftLaunchBackendTest {
             temporaryFolder.newFolder("native-glfw")
         )
 
-        assertTrue(report.adapterImplemented)
+        assertFalse(report.adapterImplemented)
         assertFalse(report.isReady)
         assertTrue(report.missingLibraries.contains("liblwjgl.so"))
-        assertTrue(report.message.contains("GLFW"))
+        assertTrue(report.message.contains("ART"))
+        assertTrue(report.message.contains("одну JVM"))
     }
 
     @Test
