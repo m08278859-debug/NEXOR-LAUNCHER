@@ -8,9 +8,9 @@ import java.io.File
  * Android nativeLibraryDir and are loaded/executed by the child process.
  */
 internal object AndroidNativeLibraryStager {
-    // These libraries are also dependencies or dynamically loaded providers of the app's JNI
-    // bridge. Keep one process-wide instance so the Surface/EGL and GL-provider state, plus OpenAL device state, are shared
-    // with Minecraft's LWJGL loader.
+    // These APK-extracted files are consumed by the child game process.
+    // They must stay in the canonical nativeLibraryDir rather than be copied
+    // into the game profile as duplicate library instances.
     private val processSharedLibraries = setOf(
         "libglfw.so",
         "libopenal.so",
@@ -50,16 +50,16 @@ internal object AndroidNativeLibraryStager {
             AndroidElfVerifier.requireArm64SharedLibrary(source)
 
             if (name in processSharedLibraries) {
-                // Remove stale copies from earlier launcher builds so neither
-                // LWJGL nor the dynamic linker can select a second instance.
+                // Remove stale profile copies; child GLFW/OpenAL/MobileGlues
+                // must resolve the APK-installed files from nativeLibraryDir.
                 val staleCopy = File(targetRoot, name)
                 if (staleCopy.exists()) {
                     check(staleCopy.delete()) {
                         "Не удалось удалить старую копию общей библиотеки $name"
                     }
                 }
-                // LWJGL must load the exact same absolute path already loaded
-                // as a dependency of libnexor_jvmbridge.so.
+                // Keep the APK-installed path; the child process loads or
+                // executes the file from this exact location.
                 return@map source
             }
 
