@@ -112,3 +112,19 @@ object ModpackStore {
         return directory
     }
 }
+
+    /** The game's working directory is the parent of the pack's mods folder. */
+    fun instanceDirectory(gameDirectory: File, profileId: String): File {
+        val mods = modsDirectory(gameDirectory, profileId)
+        val instance = mods.parentFile?.canonicalFile
+            ?: throw IllegalStateException("Не удалось определить папку запуска сборки")
+        val base = File(gameDirectory, "modpacks").canonicalFile
+        require(instance.parentFile == base) {
+            "Папка запуска сборки выходит за каталог сборок"
+        }
+        check(File(instance, "profile.json").isFile) {
+            "Метаданные сборки не найдены"
+        }
+        return instance
+    }
+}
