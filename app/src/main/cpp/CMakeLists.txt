@@ -50,10 +50,8 @@ add_library(nexor_jvmbridge SHARED
 )
 target_compile_features(nexor_jvmbridge PRIVATE cxx_std_17)
 
-# The downloaded JRE lives in writable app-private storage. Android 10+
-# forbids exec() of binaries from that directory for apps targeting API 29+.
-# Ship this small PIE executable inside the APK; it creates HotSpot in its own
-# process by dlopen()'ing the selected runtime's libjvm.so.
+# Ship the PIE game-host executable as an APK native library. Android's
+# native-library extraction supplies executable permissions at install time.
 add_executable(nexor_gamehost_bin game_host.cpp)
 target_compile_features(nexor_gamehost_bin PRIVATE cxx_std_17)
 target_link_libraries(nexor_gamehost_bin PRIVATE ${CMAKE_DL_LIBS})
@@ -67,7 +65,6 @@ set(NEXOR_GAMEHOST_JNILIB_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../jniLibs/arm64-v8a"
 add_custom_command(TARGET nexor_gamehost_bin POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E make_directory "${NEXOR_GAMEHOST_JNILIB_DIR}"
     COMMAND ${CMAKE_COMMAND} -E copy "$<TARGET_FILE:nexor_gamehost_bin>" "${NEXOR_GAMEHOST_JNILIB_DIR}/libnexor_gamehost.so"
-    COMMAND ${CMAKE_COMMAND} -E chmod 755 "${NEXOR_GAMEHOST_JNILIB_DIR}/libnexor_gamehost.so"
     COMMENT "Packaging APK-bundled ARM64 NEXOR JVM process host"
     VERBATIM
 )
