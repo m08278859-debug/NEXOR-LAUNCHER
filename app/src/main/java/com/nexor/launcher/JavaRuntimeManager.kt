@@ -73,6 +73,18 @@ object JavaRuntimeManager {
     private const val MAX_ARCHIVE_BYTES = 130L * 1024L * 1024L
     private const val MAX_EXTRACTED_BYTES = 1_200L * 1024L * 1024L
 
+    internal fun validateArchiveTransferLength(declaredLength: Long, actualLength: Long) {
+        check(declaredLength == -1L || declaredLength in 0..MAX_ARCHIVE_BYTES) {
+            "Некорректный размер архива Java: $declaredLength"
+        }
+        check(actualLength in 1..MAX_ARCHIVE_BYTES) {
+            "Архив Java пуст или превышает допустимый размер"
+        }
+        check(declaredLength < 0L || actualLength == declaredLength) {
+            "Загрузка Java завершилась не полностью: получено $actualLength из $declaredLength байт"
+        }
+    }
+
     private fun spec(major: Int): RuntimeSpec =
         SPECS[major] ?: throw IllegalArgumentException("Java $major пока не поддерживается")
 
@@ -246,6 +258,8 @@ object JavaRuntimeManager {
             readTimeout = 120_000
             requestMethod = "GET"
             setRequestProperty("User-Agent", "NEXOR-Launcher/0.4 Android")
+            setRequestProperty("Accept-Encoding", "identity")
+            useCaches = false
             instanceFollowRedirects = true
         }
         val digest = MessageDigest.getInstance("SHA-256")
@@ -253,8 +267,8 @@ object JavaRuntimeManager {
             val status = connection.responseCode
             check(status in 200..299) { "Не удалось скачать Java: HTTP $status" }
             val declaredLength = connection.contentLengthLong
-            check(declaredLength in 1..MAX_ARCHIVE_BYTES) {
-                "Некорректный размер архива Java"
+            check(declaredLength == -1L || declaredLength in 0..MAX_ARCHIVE_BYTES) {
+                "Некорректный размер архива Java: $declaredLength"
             }
             connection.inputStream.use { input ->
                 FileOutputStream(destination).buffered().use { output ->
@@ -270,9 +284,9 @@ object JavaRuntimeManager {
                         digest.update(buffer, 0, count)
                         output.write(buffer, 0, count)
                     }
-                    check(written == declaredLength) { "Загрузка Java завершилась не полностью" }
                 }
             }
+            validateArchiveTransferLength(declaredLength, written)
             val actualHash = digest.digest().joinToString("") { "%02x".format(it) }
             check(actualHash == expectedSha256.lowercase()) {
                 "SHA-256 архива Java не совпал с опубликованным значением"
