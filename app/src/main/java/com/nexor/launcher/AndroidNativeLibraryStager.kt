@@ -75,23 +75,28 @@ internal object AndroidNativeLibraryStager {
 
     private fun sameContent(first: File, second: File): Boolean {
         if (!first.isFile || !second.isFile || first.length() != second.length()) return false
-        val a = first.inputStream().buffered()
-        val b = second.inputStream().buffered()
-        return a.use { left ->
-            b.use { right ->
+        var identical = true
+        first.inputStream().buffered().use { left ->
+            second.inputStream().buffered().use { right ->
                 val x = ByteArray(32 * 1024)
                 val y = ByteArray(32 * 1024)
                 while (true) {
                     val count = left.read(x)
-                    if (count < 0) return@use true
-                    if (count != right.read(y)) return@use false
-                    for (index in 0 until count) {
-                        if (x[index] != y[index]) return@use false
+                    if (count < 0) break
+                    if (count != right.read(y)) {
+                        identical = false
+                        break
                     }
+                    for (index in 0 until count) {
+                        if (x[index] != y[index]) {
+                            identical = false
+                            break
+                        }
+                    }
+                    if (!identical) break
                 }
-                @Suppress("UNREACHABLE_CODE")
-                true
             }
         }
+        return identical
     }
 }
