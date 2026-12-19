@@ -4,7 +4,7 @@ Independent Android launcher for Minecraft Java Edition.
 
 > The Android EGL/GLFW compatibility shim is adapted from [Mobilix Launcher for Minecraft by Kumolix](https://github.com/Kumolix/Mobilix-Launcher-for-Minecraft). The optional OSMesa/Pojav code path is not included. See [the required attribution license](licenses/Mobilix-Attribution-License.txt).
 
-## Current status: Alpha 0.9.8 — child HotSpot process and experimental EGL frame transport
+## Current status: Alpha 0.9.9 — APK-bundled native JVM host and experimental EGL frame transport
 
 NEXOR does not use Microsoft sign-in, Microsoft Client IDs, Xbox authentication,
 or saved account tokens. The player chooses a local nickname. NEXOR derives the
