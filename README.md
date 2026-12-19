@@ -2,7 +2,9 @@
 
 Independent Android launcher for Minecraft Java Edition.
 
-## Current status: Alpha 0.9.5 — input bridge improvements and Android OpenAL output probe
+> The Android EGL/GLFW compatibility shim is adapted from [Mobilix Launcher for Minecraft by Kumolix](https://github.com/Kumolix/Mobilix-Launcher-for-Minecraft). The optional OSMesa/Pojav code path is not included. See [the required attribution license](licenses/Mobilix-Attribution-License.txt).
+
+## Current status: Alpha 0.9.6 — Android GLFW window host and MobileGlues provider groundwork
 
 NEXOR does not use Microsoft sign-in, Microsoft Client IDs, Xbox authentication,
 or saved account tokens. The player chooses a local nickname. NEXOR derives the
@@ -38,9 +40,13 @@ Minecraft launch action.
 
 ## Graphics and input diagnostics
 
-The graphics test page uses the reusable Android EGL / OpenGL ES surface host
-and draws a test triangle. It reports the GPU, GL/GLSL version and maximum
-texture size. The host exposes the current EGL handles to the native layer.
+The graphics diagnostics page uses an Android EGL / OpenGL ES surface and
+draws a test triangle. A separate Android SurfaceView now forwards its
+ANativeWindow lifecycle to an EGL-backed GLFW 3 compatibility library. GLFW
+creates its EGL window/context on the calling render thread, tracks window
+resizes and processes queued Android input callbacks. The shim is adapted
+from the EGL-only part of Mobilix; all OSMesa/Pojav conditional code was
+removed. The attribution is shown in Settings and this README.
 Touch controls and physical keyboard input are recorded in a bounded JNI queue;
 Android keyboard codes are translated to GLFW key values. Short touch taps are
 translated into a left-click press/release pair, while longer drags produce
@@ -56,10 +62,15 @@ graphics diagnostics page opens an output device, creates an ALC context,
 reports its information, then closes it. This tests the Android audio output
 stack but does not play Minecraft audio.
 
-The build still does not include a compatible LWJGL 3 + Android GLFW native
-ABI, desktop-OpenGL feature compatibility, a GLFW event pump, or the LWJGL
-OpenAL JNI binding. The JNI input queue is not yet consumed by Minecraft.
-The backend readiness gate therefore remains closed. Minecraft has not yet
+The APK build now downloads MobileGlues 2.0.1.1 from its official release,
+verifies the published SHA-256, and packages its ARM64 OpenGL ES translation
+library. The GLFW shim loads that provider as its GL/EGL implementation.
+
+The LWJGL 3 Android native bundle (core, OpenGL, GLFW Java/native bindings,
+STB and OpenAL JNI) has not yet been integrated, and MobileGlues/GLFW have not
+yet been tested together with the Mojang client. The Android GLFW shim and
+input queue therefore are not yet proven to satisfy Minecraft's complete
+LWJGL ABI. The backend readiness gate remains closed. Minecraft has not yet
 been demonstrated running in this app.
 
 A desktop OpenGL compatibility wrapper by itself is not enough for modern
@@ -110,10 +121,10 @@ hash checks are not a malware scan.
 - No fake access tokens or account sessions are generated.
 - The app does not claim that a Minecraft version is playable just because its
   files and launch arguments can be prepared.
-- The Android EGL/input host and OpenAL Soft output probe are diagnostics
-  foundations only; Minecraft remains unavailable until compatible GLFW,
-  desktop-OpenGL support, LWJGL event delivery and LWJGL audio bindings are
-  integrated and tested.
+- The Android SurfaceView, EGL-backed GLFW shim, MobileGlues package and
+  OpenAL Soft output probe are integration groundwork; Minecraft remains
+  unavailable until the complete LWJGL 3 Android native bundle and real-game
+  graphics/audio lifecycle are integrated and tested.
 - Do not redistribute proprietary Minecraft assets. Downloaded game files stay
   in the user's private app storage.
 
