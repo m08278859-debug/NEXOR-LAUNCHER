@@ -22,6 +22,23 @@ for name in liblwjgl.so liblwjgl_opengl.so liblwjgl_stb.so liblwjgl_freetype.so 
   }
 done
 
+# GameSurfacePage passes MobileGlues to dlopen via nativeLibraryDir. Legacy
+# packaging must therefore make PackageManager extract the .so on install.
+python3 - "$APK" <<'PY'
+import sys
+import zipfile
+apk = sys.argv[1]
+entry = "lib/arm64-v8a/libmobileglues.so"
+with zipfile.ZipFile(apk) as archive:
+    info = archive.getinfo(entry)
+    if info.compress_type != zipfile.ZIP_DEFLATED:
+        raise SystemExit(
+            "MobileGlues is not packaged with legacy extraction; "
+            "ApplicationInfo.nativeLibraryDir may not contain a file for dlopen."
+        )
+print("Verified MobileGlues uses legacy packaging and will be extracted on install.")
+PY
+
 for symbol in glfwInit glfwCreateWindow glfwMakeContextCurrent glfwSwapBuffers glfwPollEvents glfwGetProcAddress; do
   "$NM" -D --defined-only "$TMP/libglfw.so" | grep -Eq "[[:space:]]${symbol}$" || {
     echo "libglfw.so is missing GLFW API symbol: ${symbol}" >&2
