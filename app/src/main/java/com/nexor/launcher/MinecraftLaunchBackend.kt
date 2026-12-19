@@ -28,10 +28,9 @@ internal data class AndroidBackendReport(
 
 internal object AndroidMinecraftBackendRegistry {
     /**
-     * Android application processes already run ART. Android supports only one
-     * Java VM per process, so an embedded HotSpot VM cannot be started here.
-     * Keep the game launch gate closed until a separate-process renderer/IPC
-     * host exists.
+     * The app process remains on ART. An APK-bundled native PIE host is
+     * executed as a child process and creates HotSpot there; the downloaded
+     * JRE itself is loaded as a library, not executed from writable storage.
      */
     const val separateGameProcessSupported = true
     const val separateGameProcessStatus =
@@ -58,7 +57,8 @@ internal object AndroidMinecraftBackendRegistry {
                 "liblwjgl_freetype.so",
                 "libglfw.so",
                 "libopenal.so",
-                "libmobileglues.so"
+                "libmobileglues.so",
+                "libnexor_gamehost.so"
             )
             MinecraftWindowingBackend.SDL3 -> listOf(
                 "libSDL3.so",
@@ -76,7 +76,12 @@ internal object AndroidMinecraftBackendRegistry {
         val directory = nativeLibraryDirectory.canonicalFile
         val launcherDirectory = launcherNativeLibraryDirectory?.canonicalFile
         fun libraryFile(name: String): File {
-            val root = if (name in setOf("libglfw.so", "libopenal.so", "libmobileglues.so")) {
+            val root = if (name in setOf(
+                    "libglfw.so",
+                    "libopenal.so",
+                    "libmobileglues.so",
+                    "libnexor_gamehost.so"
+                )) {
                 launcherDirectory ?: directory
             } else {
                 directory
@@ -178,12 +183,9 @@ internal object MinecraftLaunchBackend {
                 launcherNativeLibraryDirectory = launcherNativeLibraryDirectory
             )
         }
-        val javaExecutable = File(configuration.javaHome, "bin/java")
-        check(javaExecutable.isFile) {
-            "В установленной Android Java отсутствует исполняемый файл bin/java."
-        }
-        check(javaExecutable.canExecute()) {
-            "Android не разрешает запуск bin/java из папки приложения. Этот runtime нельзя использовать как отдельный процесс."
+        val gameHost = File(processNativeDirectory, "libnexor_gamehost.so")
+        check(gameHost.isFile && gameHost.canExecute()) {
+            "В APK отсутствует исполняемый нативный JVM host. Переустанови NEXOR 0.9.9 или новее."
         }
         return configuration
     }
