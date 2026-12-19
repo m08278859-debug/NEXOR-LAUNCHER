@@ -721,24 +721,34 @@ private fun VersionsPage(
 
 @Composable
 private fun ModsPage(
-    version: String,
+    defaultVersion: String,
+    versions: List<MinecraftVersion>,
     gameDirectory: File,
     playerName: String
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    var packs by remember { mutableStateOf(ModpackStore.list(gameDirectory)) }
+    var activePack by remember { mutableStateOf<ModpackProfile?>(null) }
+    var createPackDialog by remember { mutableStateOf(false) }
+    var createPackName by remember(defaultVersion) { mutableStateOf("Сборка $defaultVersion") }
+    var createPackVersion by remember(defaultVersion) { mutableStateOf(defaultVersion) }
+    var createPackLoader by remember { mutableStateOf("fabric") }
+    var packVersionMenu by remember { mutableStateOf(false) }
+    val currentVersion = activePack?.minecraftVersion ?: defaultVersion
+    val currentPackId = activePack?.id
     val loaders = listOf(
         "fabric" to "Fabric",
         "forge" to "Forge",
         "neoforge" to "NeoForge",
         "quilt" to "Quilt"
     )
-    var loader by remember { mutableStateOf("fabric") }
+    var loader by remember(activePack?.id) { mutableStateOf(activePack?.loader ?: "fabric") }
     var section by remember { mutableStateOf(ModsSection.CATALOG) }
     var query by remember { mutableStateOf("") }
     var results by remember { mutableStateOf(emptyList<ModrinthProject>()) }
-    var installed by remember(version, loader) {
-        mutableStateOf(ModsStore.list(gameDirectory, version, loader))
+    var installed by remember(currentVersion, loader, currentPackId) {
+        mutableStateOf(ModsStore.list(gameDirectory, currentVersion, loader, currentPackId))
     }
     var busyAction by remember { mutableStateOf("") }
     var searchHasMore by remember { mutableStateOf(false) }
@@ -746,21 +756,21 @@ private fun ModsPage(
         mutableStateOf("Каталог Modrinth: совместимые моды для выбранной версии и загрузчика.")
     }
     var pendingRemoval by remember { mutableStateOf<InstalledMod?>(null) }
-    var fabricProfileId by remember(version) {
-        mutableStateOf(FabricProfileInstaller.findInstalledProfile(version, gameDirectory))
+    var fabricProfileId by remember(currentVersion) {
+        mutableStateOf(FabricProfileInstaller.findInstalledProfile(currentVersion, gameDirectory))
     }
-    var quiltProfileId by remember(version) {
-        mutableStateOf(QuiltProfileInstaller.findInstalledProfile(version, gameDirectory))
+    var quiltProfileId by remember(currentVersion) {
+        mutableStateOf(QuiltProfileInstaller.findInstalledProfile(currentVersion, gameDirectory))
     }
-    var forgeProfileId by remember(version) {
-        mutableStateOf(ForgeNeoForgeInstaller.findInstalledProfileId(gameDirectory, version, ExternalModLoader.FORGE))
+    var forgeProfileId by remember(currentVersion) {
+        mutableStateOf(ForgeNeoForgeInstaller.findInstalledProfileId(gameDirectory, currentVersion, ExternalModLoader.FORGE))
     }
-    var neoForgeProfileId by remember(version) {
-        mutableStateOf(ForgeNeoForgeInstaller.findInstalledProfileId(gameDirectory, version, ExternalModLoader.NEOFORGE))
+    var neoForgeProfileId by remember(currentVersion) {
+        mutableStateOf(ForgeNeoForgeInstaller.findInstalledProfileId(gameDirectory, currentVersion, ExternalModLoader.NEOFORGE))
     }
 
     fun refreshInstalled() {
-        installed = ModsStore.list(gameDirectory, version, loader)
+        installed = ModsStore.list(gameDirectory, currentVersion, loader, currentPackId)
     }
 
     fun installFabricProfile() {
@@ -769,7 +779,7 @@ private fun ModsPage(
             busyAction = "fabric-install"
             status = "Подготавливаем Fabric…"
             try {
-                val result = FabricProfileInstaller.install(version, gameDirectory) { message ->
+                val result = FabricProfileInstaller.install(currentVersion, gameDirectory) { message ->
                     withContext(Dispatchers.Main.immediate) { status = message }
                 }
                 fabricProfileId = result.profileId
@@ -788,7 +798,7 @@ private fun ModsPage(
             busyAction = "quilt-install"
             status = "Подготавливаем Quilt…"
             try {
-                val result = QuiltProfileInstaller.install(version, gameDirectory) { message ->
+                val result = QuiltProfileInstaller.install(currentVersion, gameDirectory) { message ->
                     withContext(Dispatchers.Main.immediate) { status = message }
                 }
                 quiltProfileId = result.profileId
@@ -808,12 +818,12 @@ private fun ModsPage(
             status = "Подготавливаем официальный установщик ${loaderToInstall.label}…"
             try {
                 val vanillaMetadataFile = File(
-                    File(gameDirectory, "versions/$version"),
-                    "$version.effective.json"
+                    File(gameDirectory, "versions/$currentVersion"),
+                    "$currentVersion.effective.json"
                 )
                 val requiredJava = withContext(Dispatchers.IO) {
                     check(vanillaMetadataFile.isFile) {
-                        "Сначала установи Minecraft $version на вкладке «Версии»."
+                        "Сначала установи Minecraft $currentVersion на вкладке «Версии»."
                     }
                     JSONObject(vanillaMetadataFile.readText(Charsets.UTF_8))
                         .optJSONObject("javaVersion")?.optInt("majorVersion") ?: 17
@@ -825,7 +835,7 @@ private fun ModsPage(
                 }
                 val result = ForgeNeoForgeInstaller.install(
                     loader = loaderToInstall,
-                    minecraftVersion = version,
+                    minecraftVersion = currentVersion,
                     gameDirectory = gameDirectory,
                     runtimeHome = JavaRuntimeManager.runtimeHome(context.filesDir, runtimeMajorForInstaller),
                     onProgress = { message ->
@@ -866,7 +876,7 @@ private fun ModsPage(
                 check(JavaRuntimeManager.isInstalled(context.filesDir, runtimeMajorForProfile)) {
                     "Сначала установи Android OpenJDK $runtimeMajorForProfile на главной странице."
                 }
-                val instanceDirectory = File(gameDirectory, "profiles/$version/${loaderToInspect.id}")
+                val instanceDirectory = File(gameDirectory, "profiles/$currentVersion/${loaderToInspect.id}")
                 val plan = withContext(Dispatchers.IO) {
                     MinecraftLaunchPlanBuilder.build(
                         versionId = installedProfile,
@@ -932,7 +942,7 @@ private fun ModsPage(
                         gameDirectory = gameDirectory,
                         runtimeHome = JavaRuntimeManager.runtimeHome(context.filesDir, runtimeMajorForProfile),
                         playerName = playerName,
-                        instanceDirectory = File(gameDirectory, "profiles/$version/quilt")
+                        instanceDirectory = File(gameDirectory, "profiles/$currentVersion/quilt")
                     )
                 }
                 val configurationCheck = withContext(Dispatchers.IO) {
@@ -990,7 +1000,7 @@ private fun ModsPage(
                         gameDirectory = gameDirectory,
                         runtimeHome = JavaRuntimeManager.runtimeHome(context.filesDir, runtimeMajorForProfile),
                         playerName = playerName,
-                        instanceDirectory = File(gameDirectory, "profiles/$version/fabric")
+                        instanceDirectory = File(gameDirectory, "profiles/$currentVersion/fabric")
                     )
                 }
                 val launchConfigurationCheck = withContext(Dispatchers.IO) {
@@ -1026,11 +1036,11 @@ private fun ModsPage(
         }
     }
 
-    LaunchedEffect(version, loader) {
-        installed = withContext(Dispatchers.IO) { ModsStore.list(gameDirectory, version, loader) }
+    LaunchedEffect(currentVersion, loader, currentPackId) {
+        installed = withContext(Dispatchers.IO) { ModsStore.list(gameDirectory, currentVersion, loader, currentPackId) }
         results = emptyList()
         searchHasMore = false
-        status = "Выбрано: Minecraft " + version + " · " + loader + ". Каталог готов к поиску."
+        status = "Выбрано: Minecraft " + currentVersion + " · " + loader + ". Каталог готов к поиску."
     }
 
     fun searchMods(loadMore: Boolean = false) {
@@ -1041,7 +1051,7 @@ private fun ModsPage(
             status = if (loadMore) "Загружаем следующую страницу Modrinth…" else "Ищем совместимые моды на Modrinth…"
             try {
                 val page = withContext(Dispatchers.IO) {
-                    ModrinthApi.search(query, version, loader, offset)
+                    ModrinthApi.search(query, currentVersion, loader, offset)
                 }
                 results = if (loadMore) (results + page).distinctBy { it.projectId } else page
                 searchHasMore = page.size == 20
@@ -1078,7 +1088,7 @@ private fun ModsPage(
                         val input = context.contentResolver.openInputStream(uri)
                             ?: throw IllegalStateException("Не удалось открыть выбранный файл")
                         input.use {
-                            ModsStore.importJar(it, gameDirectory, version, loader, displayName)
+                            ModsStore.importJar(it, gameDirectory, currentVersion, loader, displayName, currentPackId)
                         }
                     }
                     status = "Добавлен ${imported.file.name}. JAR-архив проверен."
@@ -1092,19 +1102,78 @@ private fun ModsPage(
         }
     }
 
+    if (activePack == null) {
+        Column(Modifier.fillMaxSize()) {
+            Text("МОИ СБОРКИ", fontSize = 22.sp, fontWeight = FontWeight.Bold)
+            Text("Создай отдельную конфигурацию Minecraft и управляй её модами независимо.", color = Muted, fontSize = 12.sp)
+            Spacer(Modifier.height(14.dp))
+            Button(
+                onClick = {
+                    createPackName = "Сборка $defaultVersion"
+                    createPackVersion = defaultVersion
+                    createPackDialog = true
+                },
+                modifier = Modifier.fillMaxWidth().height(64.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = Green, contentColor = Night),
+                shape = RoundedCornerShape(16.dp)
+            ) {
+                Icon(Icons.Default.Add, contentDescription = null)
+                Spacer(Modifier.width(10.dp))
+                Text("СОЗДАТЬ СБОРКУ", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+            }
+            Spacer(Modifier.height(18.dp))
+            Text("СОХРАНЁННЫЕ СБОРКИ (${packs.size})", color = Muted, fontSize = 10.sp, letterSpacing = 1.sp)
+            if (packs.isEmpty()) {
+                Spacer(Modifier.height(10.dp))
+                Text("Здесь появятся твои сборки. Каждая получит собственную папку модов.", color = Muted, fontSize = 12.sp)
+            } else {
+                LazyColumn(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    items(packs, key = { it.id }) { pack ->
+                        Surface(color = Panel, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
+                            Row(
+                                Modifier.padding(13.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(pack.name, fontWeight = FontWeight.Bold)
+                                    Text("Minecraft ${pack.minecraftVersion} · ${pack.loader.uppercase()}", color = Muted, fontSize = 10.sp)
+                                }
+                                Button(
+                                    onClick = { activePack = pack },
+                                    colors = ButtonDefaults.buttonColors(containerColor = Green, contentColor = Night),
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+                                ) { Text("Открыть") }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    } else {
     Column(Modifier.fillMaxSize()) {
-        Text("МОДЫ", fontSize = 22.sp, fontWeight = FontWeight.Bold)
-        Text("Minecraft $version · отдельная папка для каждого загрузчика", color = Muted, fontSize = 12.sp)
-        Spacer(Modifier.height(12.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(activePack?.name ?: "СБОРКА", fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                Text("Minecraft $currentVersion · ${loader.uppercase()}", color = Muted, fontSize = 12.sp)
+            }
+            TextButton(onClick = { activePack = null }) { Text("Все сборки") }
+        }
+        Text("Независимая папка: modpacks/$currentPackId/mods", color = Muted, fontSize = 10.sp)
+        Spacer(Modifier.height(10.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
             loaders.forEach { (id, label) ->
                 val selected = loader == id
                 OutlinedButton(
                     onClick = {
-                        loader = id
-                        status = "Выбран $label. Папка модов обновлена."
+                        if (activePack == null) {
+                            loader = id
+                            status = "Выбран $label. Папка модов обновлена."
+                        }
                     },
-                    enabled = busyAction.isEmpty(),
+                    enabled = activePack == null && busyAction.isEmpty(),
                     contentPadding = PaddingValues(horizontal = 9.dp, vertical = 5.dp),
                     colors = ButtonDefaults.outlinedButtonColors(
                         containerColor = if (selected) Green.copy(alpha = .14f) else Color.Transparent,
@@ -1166,7 +1235,7 @@ private fun ModsPage(
         } else if (loader == "quilt") {
             Spacer(Modifier.height(8.dp))
             Text(
-                "Quilt устанавливается через официальный Quilt Meta API и использует отдельный профиль Minecraft $version.",
+                "Quilt устанавливается через официальный Quilt Meta API и использует отдельный профиль Minecraft $currentVersion.",
                 color = Muted,
                 fontSize = 11.sp
             )
@@ -1327,7 +1396,7 @@ private fun ModsPage(
         }
         }
         Text(status, color = Muted, fontSize = 11.sp, modifier = Modifier.padding(vertical = 7.dp))
-        Text("Путь: profiles/$version/$loader/mods", color = Muted, fontSize = 10.sp)
+        Text("Путь: profiles/$currentVersion/$loader/mods", color = Muted, fontSize = 10.sp)
         Spacer(Modifier.height(8.dp))
         LazyColumn(
             modifier = Modifier.weight(1f),
@@ -1421,11 +1490,12 @@ private fun ModsPage(
                                             ModrinthApi.downloadAndInstall(
                                                 project,
                                                 gameDirectory,
-                                                version,
+                                                currentVersion,
                                                 loader,
                                                 onProgress = { message ->
                                                     scope.launch(Dispatchers.Main.immediate) { status = message }
-                                                }
+                                                },
+                                                packId = currentPackId
                                             )
                                         }
                                         refreshInstalled()
@@ -1479,6 +1549,87 @@ private fun ModsPage(
             }
             }
         }
+    }
+    }
+
+    if (createPackDialog) {
+        AlertDialog(
+            onDismissRequest = { createPackDialog = false },
+            title = { Text("Новая сборка") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                    OutlinedTextField(
+                        value = createPackName,
+                        onValueChange = { createPackName = it.take(48) },
+                        singleLine = true,
+                        label = { Text("Название сборки") }
+                    )
+                    Box {
+                        OutlinedButton(
+                            onClick = { packVersionMenu = true },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text("Minecraft $createPackVersion")
+                            Spacer(Modifier.weight(1f))
+                            Icon(Icons.Default.ArrowDropDown, contentDescription = null)
+                        }
+                        DropdownMenu(
+                            expanded = packVersionMenu,
+                            onDismissRequest = { packVersionMenu = false },
+                            modifier = Modifier.heightIn(max = 320.dp)
+                        ) {
+                            versions.filter { it.type == "release" }.take(80).forEach { candidate ->
+                                DropdownMenuItem(
+                                    text = { Text(candidate.id) },
+                                    onClick = {
+                                        createPackVersion = candidate.id
+                                        createPackName = "Сборка ${candidate.id}"
+                                        packVersionMenu = false
+                                    }
+                                )
+                            }
+                        }
+                    }
+                    Text("Загрузчик модов", color = Muted, fontSize = 11.sp)
+                    Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                        loaders.forEach { (id, label) ->
+                            FilterChip(
+                                selected = createPackLoader == id,
+                                onClick = { createPackLoader = id },
+                                label = { Text(label, fontSize = 10.sp) }
+                            )
+                        }
+                    }
+                    Text("Сначала установи выбранную версию Minecraft во вкладке «Версии», чтобы затем запускать её.", color = Muted, fontSize = 10.sp)
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = createPackName.isNotBlank() && versions.any { it.id == createPackVersion } && busyAction.isEmpty(),
+                    onClick = {
+                        scope.launch {
+                            busyAction = "create-pack"
+                            try {
+                                val created = withContext(Dispatchers.IO) {
+                                    ModpackStore.create(gameDirectory, createPackName, createPackVersion, createPackLoader)
+                                }
+                                packs = withContext(Dispatchers.IO) { ModpackStore.list(gameDirectory) }
+                                activePack = created
+                                createPackDialog = false
+                                status = "Сборка «${created.name}» создана. Теперь добавляй свои и популярные моды."
+                            } catch (error: Exception) {
+                                status = "Не удалось создать сборку: ${error.message ?: error.javaClass.simpleName}"
+                            } finally {
+                                busyAction = ""
+                            }
+                        }
+                    }
+                ) { Text("Создать") }
+            },
+            dismissButton = {
+                TextButton(onClick = { createPackDialog = false }) { Text("Отмена") }
+            }
+        )
     }
 
     if (pendingRemoval != null) {
