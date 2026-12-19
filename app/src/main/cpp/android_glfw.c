@@ -246,7 +246,7 @@ static void nexor_poll_host_input(void) {
                 nexor_ipc_rx[nexor_ipc_rx_used] = '\0';
                 if (nexor_ipc_rx_used > 0) nexor_handle_input_line(nexor_ipc_rx);
                 nexor_ipc_rx_used = 0;
-            } else if (ch != '\\r' && nexor_ipc_rx_used + 1 < sizeof(nexor_ipc_rx)) {
+            } else if (ch != '\r' && nexor_ipc_rx_used + 1 < sizeof(nexor_ipc_rx)) {
                 nexor_ipc_rx[nexor_ipc_rx_used++] = ch;
             } else {
                 nexor_ipc_rx_used = 0;
@@ -285,7 +285,8 @@ static int nexor_publish_frame(void) {
     __atomic_add_fetch(sequence_ptr, 1ULL, __ATOMIC_RELEASE);
     return 1;
 }
-\nstatic double now(void) {
+
+static double now(void) {
     struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t);
     return (t.tv_sec - G.t0.tv_sec) + (t.tv_nsec - G.t0.tv_nsec) / 1e9;
 }
