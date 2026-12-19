@@ -12,13 +12,13 @@ class ExternalJvmCommandBuilderTest {
     val temporaryFolder = TemporaryFolder()
 
     @Test
-    fun commandUsesStandaloneJavaExecutableAndPreservesArgumentBoundaries() {
+    fun commandUsesApkBundledHostAndPreservesJvmAndGameArgumentBoundaries() {
         val root = temporaryFolder.newFolder("runtime")
-        val java = File(root, "bin/java").apply {
-            parentFile?.mkdirs()
+        val host = File(temporaryFolder.root, "libnexor_gamehost.so").apply {
             writeText("#!/bin/sh\nexit 0\n")
             setExecutable(true)
         }
+        val dependencyDirectory = temporaryFolder.newFolder("runtime-dependencies")
         val working = temporaryFolder.newFolder("instance")
         val native = temporaryFolder.newFolder("native")
         val clientJar = temporaryFolder.newFile("client.jar")
@@ -40,13 +40,25 @@ class ExternalJvmCommandBuilderTest {
             gameArguments = listOf("--username", "player with spaces", "--width", "640")
         )
 
-        val command = ExternalJvmCommandBuilder.build(configuration, "nexor_test_socket", framebuffer)
+        val command = ExternalJvmCommandBuilder.build(
+            configuration = configuration,
+            socketName = "nexor_test_socket",
+            framebufferFile = framebuffer,
+            hostExecutable = host,
+            dependencyDirectory = dependencyDirectory
+        )
 
-        assertEquals(java.absolutePath, command.first())
+        assertEquals(host.absolutePath, command.first())
+        assertTrue(command.contains("--java-home"))
+        assertTrue(command.contains(root.absolutePath))
+        assertTrue(command.contains("--main-class"))
+        assertTrue(command.contains("net.minecraft.client.main.Main"))
         assertTrue(command.contains("-Xmx512M"))
-        assertTrue(command.contains("-Dnexor.bridge.socket=nexor_test_socket"))
-        assertTrue(command.contains("-Dnexor.framebuffer.path=${framebuffer.absolutePath}"))
-        assertEquals("player with spaces", command[command.indexOf("--username") + 1])
-        assertEquals("net.minecraft.client.main.Main", command[command.indexOf("net.minecraft.client.main.Main")])
+        assertTrue(command.contains("-Djava.class.path=${clientJar.absolutePath}"))
+        assertTrue(command.contains("--"))
+        assertEquals(
+            "player with spaces",
+            command[command.indexOf("--") + 2]
+        )
     }
 }
