@@ -26,7 +26,8 @@ internal object MinecraftLaunchConfigurationBuilder {
         plan: MinecraftLaunchPlan,
         runtimeHome: File,
         gameRoot: File,
-        nativeLibraryDirectory: File
+        nativeLibraryDirectory: File,
+        launcherNativeLibraryDirectory: File? = null
     ): MinecraftLaunchConfiguration {
         require(plan.isMetadataComplete) {
             buildString {
@@ -75,6 +76,15 @@ internal object MinecraftLaunchConfigurationBuilder {
         require(nativeDirectory == root || nativeDirectory.path.startsWith(root.path + File.separator)) {
             "Папка нативных библиотек выходит за каталог приложения"
         }
+        if (launcherNativeLibraryDirectory != null &&
+            plan.windowingBackend == MinecraftWindowingBackend.GLFW
+        ) {
+            AndroidNativeLibraryStager.stage(
+                launcherNativeLibraryDirectory,
+                nativeDirectory
+            )
+        }
+
         val backendReport = AndroidMinecraftBackendRegistry.inspect(
             plan.windowingBackend,
             nativeDirectory
