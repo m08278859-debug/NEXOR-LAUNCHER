@@ -22,13 +22,23 @@ for name in liblwjgl.so liblwjgl_opengl.so liblwjgl_stb.so liblwjgl_freetype.so 
   }
 done
 
-"$NM" -D --defined-only "$TMP/libglfw.so" | grep -q 'Java_org_lwjgl_glfw_' || {
-  echo "libglfw.so does not export LWJGL GLFW JNI entry points" >&2
-  exit 12
-}
-"$NM" -D --defined-only "$TMP/libopenal.so" | grep -q 'Java_org_lwjgl_openal_' || {
-  echo "libopenal.so does not export LWJGL OpenAL JNI entry points" >&2
-  exit 13
+for symbol in glfwInit glfwCreateWindow glfwMakeContextCurrent glfwSwapBuffers glfwPollEvents glfwGetProcAddress; do
+  "$NM" -D --defined-only "$TMP/libglfw.so" | grep -Eq "[[:space:]]${symbol}$" || {
+    echo "libglfw.so is missing GLFW API symbol: ${symbol}" >&2
+    exit 12
+  }
+done
+
+for symbol in alcOpenDevice alcCreateContext alcMakeContextCurrent alGetProcAddress alcGetProcAddress; do
+  "$NM" -D --defined-only "$TMP/libopenal.so" | grep -Eq "[[:space:]]${symbol}$" || {
+    echo "libopenal.so is missing OpenAL API symbol: ${symbol}" >&2
+    exit 13
+  }
+done
+
+"$NM" -D --defined-only "$TMP/liblwjgl.so" | grep -q 'Java_org_lwjgl_system_JNI_' || {
+  echo "liblwjgl.so is missing LWJGL core JNI dispatcher exports" >&2
+  exit 14
 }
 
-echo "Verified: ARM64 LWJGL core/OpenGL/STB/FreeType, GLFW JNI, OpenAL JNI and MobileGlues are present in APK."
+echo "Verified: ARM64 LWJGL core/OpenGL/STB/FreeType, GLFW C API, OpenAL C API and MobileGlues are present in APK."
