@@ -26,12 +26,44 @@ FetchContent_Declare(
 )
 FetchContent_MakeAvailable(openal_soft)
 
+# GLFW 3.3.8 headers are used only to compile the official LWJGL 3.3.1 JNI
+# wrappers. NEXOR supplies its own Android EGL-backed GLFW implementation.
+FetchContent_Declare(
+    glfw_headers
+    GIT_REPOSITORY https://github.com/glfw/glfw.git
+    GIT_TAG 3.3.8
+    GIT_SHALLOW TRUE
+)
+FetchContent_GetProperties(glfw_headers)
+if(NOT glfw_headers_POPULATED)
+    FetchContent_Populate(glfw_headers)
+endif()
+
+set(LWJGL_GENERATED_DIR "${CMAKE_CURRENT_SOURCE_DIR}/lwjgl-generated")
+file(GLOB_RECURSE LWJGL_GLFW_JNI CONFIGURE_DEPENDS
+    "${LWJGL_GENERATED_DIR}/glfw/*.c")
+file(GLOB_RECURSE LWJGL_OPENAL_JNI CONFIGURE_DEPENDS
+    "${LWJGL_GENERATED_DIR}/openal/*.c")
+set(LWJGL_CORE_HEADERS "${LWJGL_GENERATED_DIR}/core")
+
+if(NOT LWJGL_GLFW_JNI)
+    message(FATAL_ERROR "LWJGL GLFW JNI sources are missing. Run scripts/build-lwjgl3-android.sh.")
+endif()
+if(NOT LWJGL_OPENAL_JNI)
+    message(FATAL_ERROR "LWJGL OpenAL JNI sources are missing. Run scripts/build-lwjgl3-android.sh.")
+endif()
+
 # Android implementation of the GLFW 3 window/input API used by LWJGL 3.
 # The source is based on Mobilix's EGL-only GLFW subset; all OSMesa/Pojav
 # conditional code was excluded. See README and THIRD_PARTY_NOTICES.
-add_library(glfw SHARED android_glfw.c)
+add_library(glfw SHARED android_glfw.c ${LWJGL_GLFW_JNI})
 set_target_properties(glfw PROPERTIES C_STANDARD 99 C_STANDARD_REQUIRED ON)
 target_compile_options(glfw PRIVATE -fvisibility=hidden)
+target_compile_definitions(glfw PRIVATE LWJGL_LINUX)
+target_include_directories(glfw PRIVATE
+    "${LWJGL_CORE_HEADERS}"
+    "${glfw_headers_SOURCE_DIR}/include"
+)
 find_library(glfw-log-lib log)
 find_library(glfw-egl-lib EGL)
 find_library(glfw-android-lib android)
@@ -48,6 +80,12 @@ target_compile_features(nexor_jvmbridge PRIVATE cxx_std_17)
 find_library(log-lib log)
 find_library(egl-lib EGL)
 find_library(android-lib android)
+# OpenAL Soft must export both the OpenAL API and the JNI entry points used by
+# Minecraft's org.lwjgl.openal classes.
+target_sources(OpenAL PRIVATE ${LWJGL_OPENAL_JNI})
+target_compile_definitions(OpenAL PRIVATE LWJGL_LINUX)
+target_include_directories(OpenAL PRIVATE "${LWJGL_CORE_HEADERS}")
+
 target_link_libraries(
     nexor_jvmbridge
     PRIVATE
