@@ -71,6 +71,7 @@ private fun NexorApp() {
     var page by remember { mutableStateOf(Page.HOME) }
     var selectedVersion by remember { mutableStateOf("1.20.1") }
     var versions by remember { mutableStateOf(emptyList<MinecraftVersion>()) }
+    var installedVersions by remember { mutableStateOf(emptyList<String>()) }
     var catalogLoading by remember { mutableStateOf(true) }
     var installing by remember { mutableStateOf(false) }
     var installStatus by remember { mutableStateOf("Подключаемся к каталогу Mojang…") }
@@ -99,6 +100,9 @@ private fun NexorApp() {
     }
 
     LaunchedEffect(Unit) {
+        installedVersions = withContext(Dispatchers.IO) {
+            InstalledMinecraftVersions.list(File(context.filesDir, "minecraft"))
+        }
         catalogLoading = true
         try {
             val loaded = MojangVersionCatalog.load()
@@ -132,7 +136,10 @@ private fun NexorApp() {
                 } else {
                     runtimeStatus = "Для этой версии нужна Java ${result.requiredJavaMajor}; Android-runtime пока не подключён."
                 }
-                installStatus = "Файлы ${result.versionId} готовы: клиент, ${result.downloadedLibraries} библиотек, ${result.downloadedAssets} ресурсов, виртуальных ссылок: ${result.virtualizedAssets}, конфиг логирования: ${if (result.downloadedLoggingConfig) "да" else "нет"}. Требуется Java ${result.requiredJavaMajor}. Запуск игры ещё не подключён."
+                installedVersions = withContext(Dispatchers.IO) {
+                    InstalledMinecraftVersions.list(gameDirectory)
+                }
+                installStatus = "Minecraft ${result.versionId} установлен. На устройстве версий: ${installedVersions.size}. Требуется Java ${result.requiredJavaMajor}. Открой главную страницу и нажми «Играть» у нужной версии."
             } catch (error: Exception) {
                 installStatus = "Ошибка установки: ${error.message ?: error.javaClass.simpleName}"
             } finally {
@@ -323,6 +330,7 @@ private fun NexorApp() {
                 when (page) {
                     Page.HOME -> HomePage(
                         version = selectedVersion,
+                        installedVersions = installedVersions,
                         playerName = playerName,
                         status = installStatus,
                         runtimeStatus = runtimeStatus,
@@ -334,6 +342,10 @@ private fun NexorApp() {
                         planChecking = planChecking,
                         onInspectLaunchPlan = { inspectLaunchPlan() },
                         onLaunch = { page = Page.GAME_SURFACE },
+                        onPlayVersion = { id ->
+                            selectedVersion = id
+                            page = Page.GAME_SURFACE
+                        },
                         onVersions = { page = Page.VERSIONS }
                     )
                     Page.VERSIONS -> VersionsPage(
@@ -359,7 +371,8 @@ private fun NexorApp() {
                         }
                     )
                     Page.MODS -> ModsPage(
-                        version = selectedVersion,
+                        defaultVersion = selectedVersion,
+                        versions = versions,
                         gameDirectory = File(context.filesDir, "minecraft"),
                         playerName = playerName
                     )
@@ -389,6 +402,7 @@ private fun NexorApp() {
 @Composable
 private fun HomePage(
     version: String,
+    installedVersions: List<String>,
     playerName: String,
     status: String,
     runtimeStatus: String,
@@ -400,6 +414,7 @@ private fun HomePage(
     planChecking: Boolean,
     onInspectLaunchPlan: () -> Unit,
     onLaunch: () -> Unit,
+    onPlayVersion: (String) -> Unit,
     onVersions: () -> Unit
 ) {
     Text("ТВОЯ ИГРА. ТВОИ ПРАВИЛА.", color = Muted, fontSize = 11.sp, letterSpacing = 1.4.sp)
@@ -429,6 +444,30 @@ private fun HomePage(
             }
             Spacer(Modifier.height(12.dp))
             Text(status, color = Muted, fontSize = 11.sp)
+            Spacer(Modifier.height(14.dp))
+            Text("УСТАНОВЛЕННЫЕ ВЕРСИИ", color = Muted, fontSize = 10.sp, letterSpacing = 1.sp)
+            if (installedVersions.isEmpty()) {
+                Text("Пока нет установленных версий. Открой «Версии» и нажми «Загрузить».", color = Muted, fontSize = 11.sp)
+            } else {
+                installedVersions.forEach { installedId ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Icons.Default.CheckCircle, contentDescription = null, tint = Green, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(9.dp))
+                        Text(installedId, color = Color.White, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                        Button(
+                            onClick = { onPlayVersion(installedId) },
+                            colors = ButtonDefaults.buttonColors(containerColor = Green, contentColor = Night),
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 7.dp)
+                        ) {
+                            Icon(Icons.Default.PlayArrow, contentDescription = null)
+                            Text("Играть")
+                        }
+                    }
+                }
+            }
             Spacer(Modifier.height(14.dp))
             Text("ANDROID JAVA RUNTIME", color = Muted, fontSize = 10.sp, letterSpacing = 1.sp)
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -504,13 +543,14 @@ private fun HomePage(
             Text(planStatus, color = Muted, fontSize = 11.sp)
             Button(
                 onClick = onLaunch,
+                enabled = version in installedVersions,
                 modifier = Modifier.fillMaxWidth().height(52.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = Green, contentColor = Night),
                 shape = RoundedCornerShape(14.dp)
             ) {
                 Icon(Icons.Default.PlayArrow, contentDescription = null)
                 Spacer(Modifier.width(8.dp))
-                Text("ЗАПУСТИТЬ MINECRAFT $version", fontWeight = FontWeight.Bold)
+                Text(if (version in installedVersions) "ИГРАТЬ В MINECRAFT $version" else "СНАЧАЛА УСТАНОВИ $version", fontWeight = FontWeight.Bold)
             }
             Text("Запуск использует локальный офлайн-профиль. Совместимость графики и драйвера проверяется экспериментально на устройстве.", color = Muted, fontSize = 10.sp)
         }
