@@ -13,28 +13,45 @@ import java.io.OutputStreamWriter
 import java.nio.charset.StandardCharsets
 import java.util.UUID
 
-/** Builds a direct argv vector for the external HotSpot executable (never a shell command). */
+/** Builds a direct argv vector for the APK-bundled native host (never a shell command). */
 internal object ExternalJvmCommandBuilder {
     fun build(
         configuration: MinecraftLaunchConfiguration,
         socketName: String,
-        framebufferFile: File
+        framebufferFile: File,
+        hostExecutable: File,
+        dependencyDirectory: File
     ): List<String> {
-        require(socketName.isNotBlank() && socketName.length <= 80) { "Некорректное имя IPC-сокета" }
+        require(socketName.isNotBlank() && socketName.length <= 80) {
+            "Некорректное имя IPC-сокета"
+        }
         require(framebufferFile.isFile) { "Общий framebuffer ещё не создан" }
-        val java = File(configuration.javaHome, "bin/java").canonicalFile
-        require(java.isFile) { "В Android Java runtime отсутствует bin/java" }
-        require(java.canExecute()) { "Android не разрешает выполнить bin/java из каталога приложения" }
+        val host = hostExecutable.canonicalFile
+        require(host.isFile) { "В APK отсутствует нативный JVM host: ${host.name}" }
+        require(host.canExecute()) {
+            "Android не разрешил запуск встроенного NEXOR JVM host из nativeLibraryDir"
+        }
+        require(dependencyDirectory.isDirectory) {
+            "Папка зависимостей Java runtime не найдена: $dependencyDirectory"
+        }
 
-        val args = configuration.jvmArguments.toMutableList()
-        args.removeAll { it.startsWith("-Dnexor.bridge.socket=") || it.startsWith("-Dnexor.framebuffer.path=") }
-        args += "-Dnexor.bridge.socket=$socketName"
-        args += "-Dnexor.framebuffer.path=${framebufferFile.absolutePath}"
+        // EmbeddedJvmInvocationBuilder removes command-line -cp and converts
+        // the validated Minecraft classpath into the java.class.path VM option.
+        val invocation = EmbeddedJvmInvocationBuilder.build(configuration)
         return buildList {
-            add(java.absolutePath)
-            addAll(args)
-            add(configuration.mainClass)
-            addAll(configuration.gameArguments)
+            add(host.absolutePath)
+            add("--java-home")
+            add(configuration.javaHome.canonicalPath)
+            add("--dependency-directory")
+            add(dependencyDirectory.canonicalPath)
+            add("--main-class")
+            add(invocation.mainClass)
+            invocation.vmOptions.forEach { option ->
+                add("--vm-option")
+                add(option)
+            }
+            add("--")
+            addAll(invocation.gameArguments)
         }
     }
 
@@ -48,6 +65,7 @@ internal object ExternalJvmCommandBuilder {
         appNativeDirectory.absolutePath,
         File(javaHome, "lib").absolutePath,
         File(javaHome, "lib/server").absolutePath,
+        File(javaHome, "lib/aarch64/server").absolutePath,
         File(javaHome, "jre/lib").absolutePath,
         dependencyDirectory.absolutePath
     ).distinct().joinToString(File.pathSeparator)
@@ -147,6 +165,7 @@ internal class AndroidGameProcessSession private constructor(
     companion object {
         fun start(
             configuration: MinecraftLaunchConfiguration,
+            dependencyDirectory: File,
             filesDir: File,
             appNativeDirectory: File
         ): Pair<AndroidGameProcessSession, SharedGameFrameBuffer> {
@@ -155,17 +174,20 @@ internal class AndroidGameProcessSession private constructor(
             var server: LocalServerSocket? = null
             try {
                 server = LocalServerSocket(socketName)
+                val gameHost = File(appNativeDirectory, "libnexor_gamehost.so")
                 val command = ExternalJvmCommandBuilder.build(
-                    configuration,
-                    socketName,
-                    frameBuffer.file
+                    configuration = configuration,
+                    socketName = socketName,
+                    framebufferFile = frameBuffer.file,
+                    hostExecutable = gameHost,
+                    dependencyDirectory = dependencyDirectory
                 )
                 val gameNativeDirectory = configuration.nativeLibraryDirectory
-                val dependencyDirectory = File(configuration.javaHome, "lib/nexor-deps")
                 val builder = ProcessBuilder(command)
                     .directory(configuration.workingDirectory)
                     .redirectErrorStream(true)
                 val environment = builder.environment()
+                environment["JAVA_HOME"] = configuration.javaHome.absolutePath
                 environment["NEXOR_BRIDGE_SOCKET"] = socketName
                 environment["NEXOR_FRAMEBUFFER_PATH"] = frameBuffer.file.absolutePath
                 environment["NEXOR_MOBILEGLUES_PATH"] =
@@ -176,6 +198,12 @@ internal class AndroidGameProcessSession private constructor(
                     appNativeDirectory,
                     dependencyDirectory
                 )
+                val tempDirectory = File(filesDir, "game-process/tmp")
+                check(tempDirectory.mkdirs() || tempDirectory.isDirectory) {
+                    "Не удалось создать временную папку отдельной JVM"
+                }
+                environment["TMPDIR"] = tempDirectory.absolutePath
+
                 val process = builder.start()
                 val session = AndroidGameProcessSession(process, server, frameBuffer) {
                     // The view owns the mapped file; it is closed by the caller.
@@ -186,7 +214,7 @@ internal class AndroidGameProcessSession private constructor(
                 frameBuffer.close()
                 val detail = error.message ?: error.javaClass.simpleName
                 throw IllegalStateException(
-                    "Не удалось запустить отдельную Android JVM: $detail",
+                    "Не удалось запустить встроенный NEXOR JVM host: $detail",
                     error
                 )
             }
