@@ -28,7 +28,8 @@ internal data class AndroidBackendReport(
 internal object AndroidMinecraftBackendRegistry {
     fun inspect(
         backend: MinecraftWindowingBackend,
-        nativeLibraryDirectory: File
+        nativeLibraryDirectory: File,
+        launcherNativeLibraryDirectory: File? = null
     ): AndroidBackendReport {
         val required = when (backend) {
             MinecraftWindowingBackend.LEGACY_LWJGL2 -> listOf(
@@ -62,9 +63,18 @@ internal object AndroidMinecraftBackendRegistry {
             MinecraftWindowingBackend.UNKNOWN -> emptyList()
         }
         val directory = nativeLibraryDirectory.canonicalFile
-        val missing = required.filterNot { File(directory, it).isFile }
+        val launcherDirectory = launcherNativeLibraryDirectory?.canonicalFile
+        fun libraryFile(name: String): File {
+            val root = if (name in setOf("libglfw.so", "libopenal.so")) {
+                launcherDirectory ?: directory
+            } else {
+                directory
+            }
+            return File(root, name)
+        }
+        val missing = required.filterNot { libraryFile(it).isFile }
         val invalid = required.mapNotNull { name ->
-            val file = File(directory, name)
+            val file = libraryFile(name)
             if (!file.isFile) null else runCatching {
                 AndroidElfVerifier.requireArm64SharedLibrary(file)
             }.exceptionOrNull()?.let { "$name: ${it.message ?: "неверный ELF"}" }
@@ -121,10 +131,12 @@ internal object AndroidMinecraftBackendRegistry {
 internal object MinecraftLaunchBackend {
     fun inspect(
         plan: MinecraftLaunchPlan,
-        nativeLibraryDirectory: File
+        nativeLibraryDirectory: File,
+        launcherNativeLibraryDirectory: File? = null
     ): AndroidBackendReport = AndroidMinecraftBackendRegistry.inspect(
         plan.windowingBackend,
-        nativeLibraryDirectory
+        nativeLibraryDirectory,
+        launcherNativeLibraryDirectory
     )
 
     suspend fun prepare(
@@ -147,7 +159,7 @@ internal object MinecraftLaunchBackend {
                 )
             }
         }
-        val report = inspect(plan, nativeLibraryDirectory)
+        val report = inspect(plan, nativeLibraryDirectory, launcherNativeLibraryDirectory)
         AndroidMinecraftBackendRegistry.requireReady(report)
         val configuration = MinecraftLaunchConfigurationBuilder.build(
             plan = plan,
