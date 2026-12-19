@@ -3,9 +3,8 @@ package com.nexor.launcher
 import java.io.File
 
 /**
- * Final, validated JVM invocation assembled from a metadata launch plan.
- * This remains separate from execution until the Android LWJGL/GLFW backend
- * is connected.
+ * Final JVM invocation assembled from a validated metadata launch plan.
+ * GameSurfacePage attaches the Android Surface before executing this config.
  */
 internal data class MinecraftLaunchConfiguration(
     val javaHome: File,
@@ -100,10 +99,9 @@ internal object MinecraftLaunchConfigurationBuilder {
         check(backendReport.invalidLibraries.isEmpty()) {
             "Найден неверный ARM64 ELF: ${backendReport.invalidLibraries.joinToString()}"
         }
-        // This step only assembles a validated JVM configuration. It does NOT
-        // certify that Android can display or control the game. The execution
-        // path remains separately blocked by MinecraftLaunchBackend.prepare()
-        // until an actual Android window/input/audio adapter is registered.
+        // File/ABI checks validate the native bundle, not GPU compatibility.
+        // The GLFW/EGL execution path is wired, but the first real game session
+        // still needs confirmation on a physical Android device.
 
         val glfwLibraryDirectory = launcherNativeDirectory ?: nativeDirectory
         val openAlLibraryDirectory = launcherNativeDirectory ?: nativeDirectory
@@ -148,8 +146,9 @@ internal object MinecraftLaunchConfigurationBuilder {
             "-Djava.library.path=${nativeDirectory.absolutePath}",
             "-Dorg.lwjgl.librarypath=${nativeDirectory.absolutePath}",
             // LWJGL 3.3.1 supports absolute paths through its *libname properties.
-            // GLFW maps to NEXOR's Android EGL shim; OpenGL bindings, OpenAL
-            // provider, STB and FreeType resolve from their own packaged files.
+            // GLFW and OpenAL use the exact process-wide libraries already
+            // loaded by libnexor_jvmbridge; the other LWJGL files are staged
+            // into this version-specific native directory.
             "-Dorg.lwjgl.libname=${File(nativeDirectory, "liblwjgl.so").absolutePath}",
             "-Dorg.lwjgl.opengl.libname=${File(nativeDirectory, "liblwjgl_opengl.so").absolutePath}",
             "-Dorg.lwjgl.glfw.libname=${glfwLibrary.absolutePath}",
