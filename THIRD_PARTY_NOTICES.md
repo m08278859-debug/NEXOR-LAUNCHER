@@ -93,3 +93,30 @@ The Android build compiles OpenAL Soft as a shared library and requires the
 Android OpenSL ES backend. The LWJGL OpenAL JNI binding and Minecraft audio
 device lifecycle are not yet integrated, so this is a packaged audio engine,
 not a claim that in-game sound works.
+
+
+## Android GLFW EGL shim (Mobilix-derived)
+
+- Original project: https://github.com/Kumolix/Mobilix-Launcher-for-Minecraft
+- Source file adapted: `native/glfw.c` at commit `781fe4cbedb2ee565c21e2c6c320b1ff3b05b960`.
+- Changes: the OSMesa conditional implementation was removed in full, including
+  the OSMesa/Zink path and all PojavLauncher-derived references. The remaining
+  EGL window/input compatibility code was renamed and adapted for NEXOR's
+  ANativeWindow/JNI bridge.
+- License: Mobilix Attribution License 1.0.
+- License text: [licenses/Mobilix-Attribution-License.txt](licenses/Mobilix-Attribution-License.txt).
+- Visible attribution is provided in this README and in the launcher Settings.
+
+## MobileGlues 2.0.1.1
+
+- Project/source: https://github.com/MobileGL-Dev/MobileGlues
+- Official release APK: https://github.com/MobileGL-Dev/MobileGlues-release/releases/tag/V2.0.1.1
+- Bundled library: `lib/arm64-v8a/libmobileglues.so`, extracted from the official APK.
+- Release APK SHA-256: `63dce6e928b4089f3efcac972bd930efe508fa7ea9ca8ead5d6900bcbd6f76a0`.
+- License: GNU LGPL 2.1.
+- License text: [licenses/MobileGlues-LGPL-2.1.txt](licenses/MobileGlues-LGPL-2.1.txt).
+
+The build verifies the release APK checksum before extracting the shared
+library. MobileGlues is loaded separately as the OpenGL/EGL provider; it is
+not linked statically into NEXOR. Upstream source and replacement rights are
+retained under LGPL 2.1.
