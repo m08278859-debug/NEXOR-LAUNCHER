@@ -270,10 +270,10 @@ object JavaRuntimeManager {
             check(declaredLength == -1L || declaredLength in 0..MAX_ARCHIVE_BYTES) {
                 "Некорректный размер архива Java: $declaredLength"
             }
+            var written = 0L
             connection.inputStream.use { input ->
                 FileOutputStream(destination).buffered().use { output ->
                     val buffer = ByteArray(64 * 1024)
-                    var written = 0L
                     while (true) {
                         val count = input.read(buffer)
                         if (count < 0) break
