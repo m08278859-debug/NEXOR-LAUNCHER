@@ -356,6 +356,11 @@ class MinecraftLaunchConfigurationBuilderTest {
         ))
         assertFalse(File(gameNativeDirectory, "libglfw.so").exists())
         assertFalse(File(gameNativeDirectory, "libopenal.so").exists())
+        assertFalse(File(gameNativeDirectory, "libmobileglues.so").exists())
+        assertEquals(
+            launcherNativeDirectory.canonicalPath,
+            config.launcherNativeLibraryDirectory?.canonicalPath
+        )
         assertTrue(File(gameNativeDirectory, "liblwjgl.so").isFile)
         assertTrue(File(gameNativeDirectory, "liblwjgl_opengl.so").isFile)
     }
