@@ -13,6 +13,13 @@
 #include <unistd.h>
 #include <sys/resource.h>
 #include <sys/syscall.h>
+#include <sys/socket.h>
+#include <sys/un.h>
+#include <sys/mman.h>
+#include <sys/stat.h>
+#include <fcntl.h>
+#include <errno.h>
+#include <stddef.h>
 
 #define LOG(...) __android_log_print(ANDROID_LOG_INFO, "NEXOR-GLFW", __VA_ARGS__)
 // диагностика прямо в game.log (LOG пишет только в logcat)
@@ -32,6 +39,7 @@ static __typeof__(&eglGetProcAddress) pf_eglGetProcAddress = &eglGetProcAddress;
 static __typeof__(&eglGetCurrentContext) pf_eglGetCurrentContext = &eglGetCurrentContext;
 static __typeof__(&eglSwapInterval) pf_eglSwapInterval = &eglSwapInterval;
 static __typeof__(&eglSwapBuffers) pf_eglSwapBuffers = &eglSwapBuffers;
+static __typeof__(&eglCreatePbufferSurface) pf_eglCreatePbufferSurface = &eglCreatePbufferSurface;
 #define eglGetDisplay pf_eglGetDisplay
 #define eglInitialize pf_eglInitialize
 #define eglChooseConfig pf_eglChooseConfig
@@ -86,7 +94,7 @@ static struct {
     centerfun center; scrollfun scroll; dropfun drop; sizefun size; sizefun fbsize; sizefun pos;
     focusfun focus; closefun close; centerfun iconify; closefun refresh; centerfun maximize; scalefun scale;
     double cx, cy; int cursor_mode; char keys[512]; char mouse[16];
-    int should_close, created; void* user; char* clip; struct timespec t0; double toff;
+    int should_close, created, offscreen; void* user; char* clip; struct timespec t0; double toff;
     VidMode vm; int mon; void* monlist[1];
 } G = { .cursor_mode = 0x34001 };
 
@@ -135,7 +143,139 @@ EXPORT int smc_set_gl_lib(const char* path) {
     return 1;
 }
 
-static double now(void) {
+
+// ---------- отдельный HotSpot: IPC и разделяемый framebuffer ----------
+#define NEXOR_FRAME_MAGIC 0x4e584652u
+#define NEXOR_FRAME_HEADER 64
+#define NEXOR_FRAME_SLOTS 3
+static int nexor_ipc_fd = -1;
+static char nexor_ipc_rx[8192];
+static size_t nexor_ipc_rx_used = 0;
+static int nexor_frame_fd = -1;
+static void* nexor_frame_map = MAP_FAILED;
+static size_t nexor_frame_size = 0;
+static uint32_t nexor_frame_max_width = 0;
+static uint32_t nexor_frame_max_height = 0;
+
+static int nexor_connect_host(void) {
+    const char* name = getenv("NEXOR_BRIDGE_SOCKET");
+    if (!name || !*name) return 0;
+    size_t length = strlen(name);
+    if (length > sizeof(((struct sockaddr_un*)0)->sun_path) - 2) return 0;
+    int fd = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
+    if (fd < 0) return 0;
+    struct sockaddr_un address;
+    memset(&address, 0, sizeof(address));
+    address.sun_family = AF_UNIX;
+    address.sun_path[0] = '\\0';
+    memcpy(address.sun_path + 1, name, length);
+    socklen_t address_length = (socklen_t)(offsetof(struct sockaddr_un, sun_path) + 1 + length);
+    if (connect(fd, (struct sockaddr*)&address, address_length) != 0) {
+        ELOG("IPC connect failed: %s", strerror(errno));
+        close(fd);
+        return 0;
+    }
+    int flags = fcntl(fd, F_GETFL, 0);
+    if (flags >= 0) fcntl(fd, F_SETFL, flags | O_NONBLOCK);
+    nexor_ipc_fd = fd;
+    const char hello[] = "GLFW_CONNECTED\\n";
+    (void)send(fd, hello, sizeof(hello) - 1, MSG_NOSIGNAL);
+    return 1;
+}
+
+static int nexor_map_framebuffer(void) {
+    const char* path = getenv("NEXOR_FRAMEBUFFER_PATH");
+    if (!path || !*path) return 0;
+    nexor_frame_fd = open(path, O_RDWR | O_CLOEXEC);
+    if (nexor_frame_fd < 0) {
+        ELOG("framebuffer open failed: %s", strerror(errno));
+        return 0;
+    }
+    struct stat info;
+    if (fstat(nexor_frame_fd, &info) != 0 || info.st_size < NEXOR_FRAME_HEADER) return 0;
+    nexor_frame_size = (size_t)info.st_size;
+    nexor_frame_map = mmap(NULL, nexor_frame_size, PROT_READ | PROT_WRITE, MAP_SHARED, nexor_frame_fd, 0);
+    if (nexor_frame_map == MAP_FAILED) return 0;
+    uint32_t* header = (uint32_t*)nexor_frame_map;
+    if (header[0] != NEXOR_FRAME_MAGIC || header[7] != NEXOR_FRAME_SLOTS) return 0;
+    nexor_frame_max_width = header[7 - 1];
+    nexor_frame_max_height = header[8];
+    if (nexor_frame_max_width == 0 || nexor_frame_max_height == 0) return 0;
+    size_t required = NEXOR_FRAME_HEADER +
+        (size_t)nexor_frame_max_width * nexor_frame_max_height * 4 * NEXOR_FRAME_SLOTS;
+    if (required > nexor_frame_size) return 0;
+    return 1;
+}
+
+static void nexor_handle_input_line(char* line) {
+    int a = 0, b = 0, c = 0;
+    double x = 0.0, y = 0.0;
+    if (sscanf(line, "KEY|%d|%d", &a, &b) == 2) smc_push_event(1, a, 0.0, b);
+    else if (sscanf(line, "CHAR|%d", &a) == 1) smc_push_event(2, a, 0.0, 0);
+    else if (sscanf(line, "MOVE|%lf|%lf", &x, &y) == 2) smc_push_event(7, x, y, 0);
+    else if (sscanf(line, "MOUSE|%d|%d|%lf|%lf", &a, &b, &x, &y) == 4) smc_push_event(4, a, 0.0, b);
+    else if (sscanf(line, "SCROLL|%lf|%lf", &x, &y) == 2) smc_push_event(5, x, y, 0);
+    else if (sscanf(line, "FOCUS|%d", &a) == 1) smc_push_event(6, 0.0, 0.0, a);
+    else if (strcmp(line, "EXIT") == 0) G.should_close = 1;
+}
+
+static void nexor_poll_host_input(void) {
+    if (nexor_ipc_fd < 0) return;
+    char incoming[2048];
+    for (;;) {
+        ssize_t count = recv(nexor_ipc_fd, incoming, sizeof(incoming), MSG_DONTWAIT);
+        if (count < 0) {
+            if (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR) break;
+            G.should_close = 1;
+            break;
+        }
+        if (count == 0) { G.should_close = 1; break; }
+        for (ssize_t i = 0; i < count; ++i) {
+            char ch = incoming[i];
+            if (ch == '\\n') {
+                nexor_ipc_rx[nexor_ipc_rx_used] = '\\0';
+                if (nexor_ipc_rx_used > 0) nexor_handle_input_line(nexor_ipc_rx);
+                nexor_ipc_rx_used = 0;
+            } else if (ch != '\\r' && nexor_ipc_rx_used + 1 < sizeof(nexor_ipc_rx)) {
+                nexor_ipc_rx[nexor_ipc_rx_used++] = ch;
+            } else {
+                nexor_ipc_rx_used = 0;
+            }
+        }
+    }
+}
+
+static int nexor_publish_frame(void) {
+    if (nexor_frame_map == MAP_FAILED || G.w <= 0 || G.h <= 0 ||
+        (uint32_t)G.w > nexor_frame_max_width || (uint32_t)G.h > nexor_frame_max_height) return 0;
+    typedef void (*read_pixels_fn)(int, int, int, int, unsigned int, unsigned int, void*);
+    typedef void (*finish_fn)(void);
+    read_pixels_fn read_pixels = (read_pixels_fn)(G.gl_lib ? dlsym(G.gl_lib, "glReadPixels") : NULL);
+    if (!read_pixels) read_pixels = (read_pixels_fn)eglGetProcAddress("glReadPixels");
+    finish_fn finish = (finish_fn)(G.gl_lib ? dlsym(G.gl_lib, "glFinish") : NULL);
+    if (!finish) finish = (finish_fn)eglGetProcAddress("glFinish");
+    if (!read_pixels) {
+        ELOG("MobileGlues does not expose glReadPixels; frame transport unavailable");
+        G.should_close = 1;
+        return 0;
+    }
+    if (finish) finish();
+
+    uint8_t* map = (uint8_t*)nexor_frame_map;
+    volatile uint32_t* active_ptr = (volatile uint32_t*)(map + 24);
+    volatile uint64_t* sequence_ptr = (volatile uint64_t*)(map + 16);
+    uint32_t active = __atomic_load_n(active_ptr, __ATOMIC_ACQUIRE);
+    uint32_t next_slot = (active + 1) % NEXOR_FRAME_SLOTS;
+    size_t slot_bytes = (size_t)nexor_frame_max_width * nexor_frame_max_height * 4;
+    uint8_t* destination = map + NEXOR_FRAME_HEADER + next_slot * slot_bytes;
+    read_pixels(0, 0, G.w, G.h, 0x1908 /* GL_RGBA */, 0x1401 /* GL_UNSIGNED_BYTE */, destination);
+    __atomic_store_n((volatile uint32_t*)(map + 4), (uint32_t)G.w, __ATOMIC_RELEASE);
+    __atomic_store_n((volatile uint32_t*)(map + 8), (uint32_t)G.h, __ATOMIC_RELEASE);
+    __atomic_store_n(active_ptr, next_slot, __ATOMIC_RELEASE);
+    __atomic_add_fetch(sequence_ptr, 1ULL, __ATOMIC_RELEASE);
+    return 1;
+}
+\nstatic double now(void) {
     struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t);
     return (t.tv_sec - G.t0.tv_sec) + (t.tv_nsec - G.t0.tv_nsec) / 1e9;
 }
@@ -146,6 +286,20 @@ EXPORT int glfwInit(void) {
     G.vm.width = G.w ? G.w : 1920; G.vm.height = G.h ? G.h : 1080;
     G.vm.redBits = G.vm.greenBits = G.vm.blueBits = 8; G.vm.refreshRate = 60;
     G.monlist[0] = &G.mon;
+    const char* frame_path = getenv("NEXOR_FRAMEBUFFER_PATH");
+    if (frame_path && *frame_path) {
+        const char* provider = getenv("NEXOR_MOBILEGLUES_PATH");
+        if (!provider || smc_set_gl_lib(provider) != 1) {
+            ELOG("MobileGlues could not be loaded in the external game process");
+            return 0;
+        }
+        if (!nexor_map_framebuffer() || !nexor_connect_host()) {
+            ELOG("Could not initialise shared framebuffer / local IPC");
+            return 0;
+        }
+        G.offscreen = 1;
+        ELOG("External HotSpot IPC and shared framebuffer connected");
+    }
     LOG("glfwInit"); ELOG("glfwInit вызван");
     return 1;
 }
@@ -164,23 +318,55 @@ EXPORT void glfwWindowHint(int h, int v) {}
 EXPORT void glfwWindowHintString(int h, const char* v) {}
 
 EXPORT void* glfwCreateWindow(int width, int height, const char* title, void* monitor, void* share) {
-    ELOG("glfwCreateWindow вызван (win=%p)", (void*) G.win);
-    if (!G.win) { if (G.err) G.err(0x10008, "нет Android-поверхности"); return NULL; }
+    ELOG("glfwCreateWindow вызван (offscreen=%d, win=%p)", G.offscreen, (void*)G.win);
     G.dpy = eglGetDisplay(EGL_DEFAULT_DISPLAY);
     if (!eglInitialize(G.dpy, 0, 0)) { LOG("eglInitialize fail"); return NULL; }
-    const EGLint attr[] = { EGL_RENDERABLE_TYPE, 0x40, EGL_SURFACE_TYPE, EGL_WINDOW_BIT,
-        EGL_RED_SIZE, 8, EGL_GREEN_SIZE, 8, EGL_BLUE_SIZE, 8, EGL_ALPHA_SIZE, 8,
-        EGL_DEPTH_SIZE, 24, EGL_STENCIL_SIZE, 8, EGL_NONE };
-    EGLint n = 0;
-    if (!eglChooseConfig(G.dpy, attr, &G.cfg, 1, &n) || n < 1) { LOG("no egl config"); return NULL; }
-    G.surf = eglCreateWindowSurface(G.dpy, G.cfg, G.win, NULL);
+
+    if (G.offscreen) {
+        G.w = width > 0 ? width : 854;
+        G.h = height > 0 ? height : 480;
+        if ((uint32_t)G.w > nexor_frame_max_width) G.w = (int)nexor_frame_max_width;
+        if ((uint32_t)G.h > nexor_frame_max_height) G.h = (int)nexor_frame_max_height;
+        const EGLint pbuffer_attr[] = {
+            EGL_RENDERABLE_TYPE, 0x40,
+            EGL_SURFACE_TYPE, EGL_PBUFFER_BIT,
+            EGL_RED_SIZE, 8, EGL_GREEN_SIZE, 8, EGL_BLUE_SIZE, 8, EGL_ALPHA_SIZE, 8,
+            EGL_DEPTH_SIZE, 24, EGL_STENCIL_SIZE, 8, EGL_NONE
+        };
+        EGLint configs = 0;
+        if (!eglChooseConfig(G.dpy, pbuffer_attr, &G.cfg, 1, &configs) || configs < 1 ||
+            pf_eglCreatePbufferSurface == NULL) {
+            ELOG("MobileGlues has no EGL pbuffer config (error 0x%x)", eglGetError());
+            return NULL;
+        }
+        const EGLint pbuffer_size[] = { EGL_WIDTH, G.w, EGL_HEIGHT, G.h, EGL_NONE };
+        G.surf = pf_eglCreatePbufferSurface(G.dpy, G.cfg, pbuffer_size);
+    } else {
+        if (!G.win) { if (G.err) G.err(0x10008, "нет Android-поверхности"); return NULL; }
+        const EGLint attr[] = { EGL_RENDERABLE_TYPE, 0x40, EGL_SURFACE_TYPE, EGL_WINDOW_BIT,
+            EGL_RED_SIZE, 8, EGL_GREEN_SIZE, 8, EGL_BLUE_SIZE, 8, EGL_ALPHA_SIZE, 8,
+            EGL_DEPTH_SIZE, 24, EGL_STENCIL_SIZE, 8, EGL_NONE };
+        EGLint n = 0;
+        if (!eglChooseConfig(G.dpy, attr, &G.cfg, 1, &n) || n < 1) { LOG("no egl config"); return NULL; }
+        G.surf = eglCreateWindowSurface(G.dpy, G.cfg, G.win, NULL);
+        G.w = width; G.h = height;
+    }
     const EGLint c32[] = { 0x3098, 3, 0x30FB, 2, EGL_NONE };
     const EGLint c30[] = { 0x3098, 3, EGL_NONE };
     G.ctx = eglCreateContext(G.dpy, G.cfg, EGL_NO_CONTEXT, c32);
     if (G.ctx == EGL_NO_CONTEXT) G.ctx = eglCreateContext(G.dpy, G.cfg, EGL_NO_CONTEXT, c30);
-    if (G.surf == EGL_NO_SURFACE || G.ctx == EGL_NO_CONTEXT) { LOG("egl surface/context fail 0x%x", eglGetError()); return NULL; }
+    if (G.surf == EGL_NO_SURFACE || G.ctx == EGL_NO_CONTEXT) {
+        ELOG("EGL surface/context create failed: 0x%x", eglGetError());
+        return NULL;
+    }
     G.created = 1;
-    LOG("glfwCreateWindow ok %dx%d", G.w, G.h);
+    G.size_dirty = 1;
+    G.vm.width = G.w; G.vm.height = G.h;
+    ELOG("glfwCreateWindow ready %dx%d (offscreen=%d)", G.w, G.h, G.offscreen);
+    if (nexor_ipc_fd >= 0) {
+        const char ready[] = "GLFW_WINDOW_READY\\n";
+        (void)send(nexor_ipc_fd, ready, sizeof(ready) - 1, MSG_NOSIGNAL);
+    }
     return &G;
 }
 EXPORT void glfwDestroyWindow(void* w) {
@@ -224,6 +410,23 @@ EXPORT void smc_set_fps(int fps) { g_fps = fps; }
 EXPORT void* glfwGetProcAddress(const char* name);
 EXPORT void glfwSwapBuffers(void* w) {
     if (!G.created) return;
+    if (G.offscreen) {
+        double ts_frame = now();
+        if (g4_inited) {
+            static void (*pre_frame)(void) = NULL;
+            static int looked_up = 0;
+            if (!looked_up) { looked_up = 1; pre_frame = (void (*)(void))dlsym(G.gl_lib, "gl4es_pre_swap"); }
+            if (pre_frame) pre_frame();
+        }
+        (void)nexor_publish_frame();
+        g_swapT += now() - ts_frame;
+        if (g_fps > 0) {
+            double target = 1.0 / g_fps, t = now(), wait = g_lastFrame + target - t;
+            if (wait > 0 && wait < 0.2) usleep((useconds_t)(wait * 1e6));
+            g_lastFrame = now();
+        }
+        return;
+    }
     if (!G.win) { usleep(30000); return; }            // поверхность потеряна (приложение свёрнуто)
     if (G.surf_dirty && !OS_ON) {                      // вернулись: новая поверхность
         G.surf_dirty = 0;
@@ -301,6 +504,7 @@ EXPORT int glfwExtensionSupported(const char* e) { return 0; }
 
 // ---------- события ----------
 EXPORT void glfwPollEvents(void) {
+    if (G.offscreen) nexor_poll_host_input();
     if (G.size_dirty) {
         G.size_dirty = 0;
         G.vm.width = G.w; G.vm.height = G.h;
