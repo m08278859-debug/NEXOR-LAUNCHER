@@ -78,7 +78,8 @@ class MinecraftLaunchConfigurationBuilderTest {
                 "liblwjgl_freetype.so",
                 "libglfw.so",
                 "libopenal.so",
-                "libmobileglues.so"
+                "libmobileglues.so",
+                "libnexor_gamehost.so"
             )
         )
         val metadata = JSONObject(
@@ -317,7 +318,8 @@ class MinecraftLaunchConfigurationBuilderTest {
             "liblwjgl_freetype.so",
             "libglfw.so",
             "libopenal.so",
-            "libmobileglues.so"
+            "libmobileglues.so",
+            "libnexor_gamehost.so"
         ).forEach { writeArm64Library(File(launcherNativeDirectory, it)) }
         val gameNativeDirectory = File(root, "native/android-arm64").apply { mkdirs() }
         val metadata = JSONObject(
@@ -357,6 +359,8 @@ class MinecraftLaunchConfigurationBuilderTest {
         assertFalse(File(gameNativeDirectory, "libglfw.so").exists())
         assertFalse(File(gameNativeDirectory, "libopenal.so").exists())
         assertFalse(File(gameNativeDirectory, "libmobileglues.so").exists())
+        assertFalse(File(gameNativeDirectory, "libnexor_gamehost.so").exists())
+        assertTrue(File(launcherNativeDirectory, "libnexor_gamehost.so").isFile)
         assertEquals(
             launcherNativeDirectory.canonicalPath,
             config.launcherNativeLibraryDirectory?.canonicalPath
