@@ -128,7 +128,8 @@ internal object MinecraftLaunchBackend {
         runtimeHome: File,
         gameRoot: File,
         nativeLibraryDirectory: File,
-        dependencyDirectory: File
+        dependencyDirectory: File,
+        launcherNativeLibraryDirectory: File? = null
     ): PreparedMinecraftLaunch {
         val report = inspect(plan, nativeLibraryDirectory)
         AndroidMinecraftBackendRegistry.requireReady(report)
@@ -136,7 +137,8 @@ internal object MinecraftLaunchBackend {
             plan = plan,
             runtimeHome = runtimeHome,
             gameRoot = gameRoot,
-            nativeLibraryDirectory = nativeLibraryDirectory
+            nativeLibraryDirectory = nativeLibraryDirectory,
+            launcherNativeLibraryDirectory = launcherNativeLibraryDirectory
         )
         return EmbeddedMinecraftLauncher.prepare(configuration, dependencyDirectory)
     }
