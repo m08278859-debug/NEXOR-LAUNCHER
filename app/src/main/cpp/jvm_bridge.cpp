@@ -17,6 +17,11 @@
 #include <stdexcept>
 #include <cstdlib>
 
+extern "C" {
+void smc_push_event(int type, double a, double b, int c);
+int smc_cursor_mode(void);
+}
+
 #define LOG_TAG "NEXOR-JVM"
 #define LOGE(...) __android_log_print(ANDROID_LOG_ERROR, LOG_TAG, __VA_ARGS__)
 
@@ -327,6 +332,7 @@ Java_com_nexor_launcher_JavaRuntimeBridge_pushKeyEvent(
     std::ostringstream event;
     event << "KEY|" << keyCode << "|" << action;
     enqueueInputEvent(event.str());
+    smc_push_event(1, static_cast<double>(keyCode), 0.0, action);
 }
 
 extern "C"
@@ -342,6 +348,13 @@ Java_com_nexor_launcher_JavaRuntimeBridge_pushMouseMotionEvent(
     event << "MOUSE_MOVE|" << std::fixed << std::setprecision(2)
           << deltaX << "|" << deltaY << "|" << cursorX << "|" << cursorY;
     enqueueInputEvent(event.str());
+    // GLFW_CURSOR_DISABLED expects cumulative relative motion; normal mode
+    // expects absolute cursor positions inside the Android surface.
+    if (smc_cursor_mode() == 0x00034003) {
+        smc_push_event(7, deltaX, deltaY, 0);
+    } else {
+        smc_push_event(3, cursorX, cursorY, 0);
+    }
 }
 
 extern "C"
@@ -357,6 +370,7 @@ Java_com_nexor_launcher_JavaRuntimeBridge_pushMouseButtonEvent(
     event << "MOUSE_BUTTON|" << button << "|" << action << "|"
           << std::fixed << std::setprecision(2) << x << "|" << y;
     enqueueInputEvent(event.str());
+    smc_push_event(4, static_cast<double>(button), 0.0, action);
 }
 
 extern "C"
@@ -370,6 +384,7 @@ Java_com_nexor_launcher_JavaRuntimeBridge_pushScrollEvent(
     event << "SCROLL|" << std::fixed << std::setprecision(2)
           << horizontal << "|" << vertical;
     enqueueInputEvent(event.str());
+    smc_push_event(5, horizontal, vertical, 0);
 }
 
 extern "C"
@@ -383,6 +398,7 @@ Java_com_nexor_launcher_JavaRuntimeBridge_pushCharacterEvent(
     std::ostringstream event;
     event << "CHAR|" << codePoint;
     enqueueInputEvent(event.str());
+    smc_push_event(2, static_cast<double>(codePoint), 0.0, 0);
 }
 
 extern "C"
