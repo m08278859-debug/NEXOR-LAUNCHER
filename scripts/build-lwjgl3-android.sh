@@ -32,6 +32,8 @@ if [[ "$ACTUAL_LWJGL_SHA" != "$LWJGL_SHA" ]]; then
 fi
 
 git -C "$WORK_ROOT/source/lwjgl3" apply "$WORK_ROOT/source/lwjgl3-libffi-android.patch"
+# Export the core JNI dispatcher from liblwjgl.so so Android can resolve it.
+git -C "$WORK_ROOT/source" apply "$ROOT/scripts/lwjgl3-android-exports.patch"
 
 # Keep CI output to the supported ARM64 ABI for NEXOR; the upstream helper
 # defaults to 3 ABIs. The source/JNI implementation itself remains upstream.
@@ -55,6 +57,11 @@ for name in liblwjgl.so liblwjgl_opengl.so liblwjgl_stb.so liblwjgl_tinyfd.so li
 done
 
 READELF="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf"
+if ! "$READELF" --dyn-syms --wide "$OUT/liblwjgl.so" | awk '$8 ~ /^Java_org_lwjgl_system_JNI_/ { found++ } END { exit(found == 0) }'; then
+  echo "liblwjgl.so does not export the LWJGL core JNI dispatcher in .dynsym" >&2
+  exit 5
+fi
+echo "Verified LWJGL core JNI dispatcher exports in liblwjgl.so"
 for name in liblwjgl.so liblwjgl_opengl.so liblwjgl_stb.so liblwjgl_freetype.so; do
   file="$OUT/$name"
   "$READELF" -h "$file" | grep -q AArch64
