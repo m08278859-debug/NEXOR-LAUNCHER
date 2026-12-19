@@ -35,13 +35,16 @@ internal object AndroidMinecraftBackendRegistry {
                 "libopenal.so"
             )
             MinecraftWindowingBackend.GLFW -> listOf(
+                // LWJGL 3.3.1 uses the core JNI library plus OpenGL/STB
+                // bindings. GLFW itself is the Android EGL compatibility ABI;
+                // OpenAL is the independently built OpenAL Soft provider.
                 "liblwjgl.so",
                 "liblwjgl_opengl.so",
-                "liblwjgl_glfw.so",
+                "liblwjgl_stb.so",
+                "liblwjgl_freetype.so",
                 "libglfw.so",
-                "liblwjgl_openal.so",
                 "libopenal.so",
-                "liblwjgl_stb.so"
+                "libmobileglues.so"
             )
             MinecraftWindowingBackend.SDL3 -> listOf(
                 "libSDL3.so",
