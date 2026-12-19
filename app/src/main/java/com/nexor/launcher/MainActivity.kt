@@ -63,7 +63,7 @@ private enum class Page(val label: String) {
 }
 
 private enum class ModsSection(val label: String) {
-    CATALOG("Каталог"), INSTALLED("Установлено"), LOADER("Загрузчик")
+    CATALOG("Каталог"), INSTALLED("Мои моды"), LOADER("Загрузчик")
 }
 
 @Composable
@@ -1045,7 +1045,7 @@ private fun ModsPage(
         status = "Выбрано: Minecraft " + currentVersion + " · " + loader + ". Каталог готов к поиску."
     }
 
-    fun searchMods(loadMore: Boolean = false) {
+    fun searchMods(loadMore: Boolean = false, searchQuery: String = query) {
         if (busyAction.isNotEmpty() || (loadMore && !searchHasMore)) return
         val offset = if (loadMore) results.size else 0
         scope.launch {
@@ -1053,7 +1053,7 @@ private fun ModsPage(
             status = if (loadMore) "Загружаем следующую страницу Modrinth…" else "Ищем совместимые моды на Modrinth…"
             try {
                 val page = withContext(Dispatchers.IO) {
-                    ModrinthApi.search(query, currentVersion, loader, offset)
+                    ModrinthApi.search(searchQuery, currentVersion, loader, offset)
                 }
                 results = if (loadMore) (results + page).distinctBy { it.projectId } else page
                 searchHasMore = page.size == 20
@@ -1187,7 +1187,7 @@ private fun ModsPage(
                 onClick = {
                     section = ModsSection.CATALOG
                     query = ""
-                    searchMods(false)
+                    searchMods(false, searchQuery = "")
                 },
                 modifier = Modifier.weight(1f),
                 enabled = busyAction.isEmpty(),
@@ -1611,6 +1611,7 @@ private fun ModsPage(
                             )
                         }
                     }
+                    Text("OptiFine — не загрузчик. Его можно добавить как собственный JAR-файл, если он совместим с версией и загрузчиком сборки.", color = Muted, fontSize = 10.sp)
                     Text("Сначала установи выбранную версию Minecraft во вкладке «Версии», чтобы затем запускать её.", color = Muted, fontSize = 10.sp)
                 }
             },
