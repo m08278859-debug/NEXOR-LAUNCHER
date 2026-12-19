@@ -130,6 +130,15 @@ internal object MinecraftLaunchConfigurationBuilder {
             "-Djava.io.tmpdir=${tempDirectory.absolutePath}",
             "-Djava.library.path=${nativeDirectory.absolutePath}",
             "-Dorg.lwjgl.librarypath=${nativeDirectory.absolutePath}",
+            // LWJGL 3.3.1 supports absolute paths through its *libname properties.
+            // GLFW maps to NEXOR's Android EGL shim; OpenGL bindings, OpenAL
+            // provider, STB and FreeType resolve from their own packaged files.
+            "-Dorg.lwjgl.libname=${File(nativeDirectory, "liblwjgl.so").absolutePath}",
+            "-Dorg.lwjgl.opengl.libname=${File(nativeDirectory, "liblwjgl_opengl.so").absolutePath}",
+            "-Dorg.lwjgl.glfw.libname=${File(nativeDirectory, "libglfw.so").absolutePath}",
+            "-Dorg.lwjgl.openal.libname=${File(nativeDirectory, "libopenal.so").absolutePath}",
+            "-Dorg.lwjgl.stb.libname=${File(nativeDirectory, "liblwjgl_stb.so").absolutePath}",
+            "-Dorg.lwjgl.freetype.libname=${File(nativeDirectory, "liblwjgl_freetype.so").absolutePath}",
             "-Dorg.lwjgl.system.SharedLibraryExtractPath=${tempDirectory.absolutePath}"
         )
 
