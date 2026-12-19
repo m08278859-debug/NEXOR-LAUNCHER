@@ -42,9 +42,15 @@ object ModsStore {
     private val supportedLoaders = setOf("fabric", "forge", "neoforge", "quilt")
     private const val MAX_MOD_BYTES = 150L * 1024L * 1024L
 
-    fun modsDirectory(gameDirectory: File, gameVersion: String, loader: String): File {
+    fun modsDirectory(
+        gameDirectory: File,
+        gameVersion: String,
+        loader: String,
+        packId: String? = null
+    ): File {
         require(gameVersion.matches(Regex("[A-Za-z0-9._-]{1,80}"))) { "Недопустимая версия Minecraft" }
         require(loader in supportedLoaders) { "Неизвестный загрузчик модов" }
+        if (packId != null) return ModpackStore.modsDirectory(gameDirectory, packId)
         val profilesRoot = File(gameDirectory, "profiles").canonicalFile
         val target = File(profilesRoot, "$gameVersion/$loader/mods").canonicalFile
         require(target.path.startsWith(profilesRoot.path + File.separator)) { "Путь к папке модов недопустим" }
@@ -52,8 +58,13 @@ object ModsStore {
         return target
     }
 
-    fun list(gameDirectory: File, gameVersion: String, loader: String): List<InstalledMod> {
-        val directory = modsDirectory(gameDirectory, gameVersion, loader)
+    fun list(
+        gameDirectory: File,
+        gameVersion: String,
+        loader: String,
+        packId: String? = null
+    ): List<InstalledMod> {
+        val directory = modsDirectory(gameDirectory, gameVersion, loader, packId)
         return directory.listFiles()
             .orEmpty()
             .filter { it.isFile && (it.name.endsWith(".jar", true) || it.name.endsWith(".jar.disabled", true)) }
@@ -72,9 +83,10 @@ object ModsStore {
         gameDirectory: File,
         gameVersion: String,
         loader: String,
-        originalName: String
+        originalName: String,
+        packId: String? = null
     ): InstalledMod {
-        val directory = modsDirectory(gameDirectory, gameVersion, loader)
+        val directory = modsDirectory(gameDirectory, gameVersion, loader, packId)
         val fileName = safeJarName(originalName)
         val destination = uniqueDestination(directory, fileName)
         val temporary = File(directory, ".${destination.name}.part")
@@ -110,10 +122,12 @@ object ModsStore {
         val file = mod.file.canonicalFile
         val parent = file.parentFile?.canonicalFile
             ?: throw IllegalArgumentException("Некорректный файл мода")
-        require(parent.name == "mods" &&
+        val isLegacyProfile = parent.name == "mods" &&
             parent.parentFile?.parentFile?.parentFile?.name == "profiles"
-        ) {
-            "Можно удалять только файлы из папки профиля mods"
+        val isNamedModpack = parent.name == "mods" &&
+            parent.parentFile?.parentFile?.name == "modpacks"
+        require(isLegacyProfile || isNamedModpack) {
+            "Можно удалять только файлы из папки сборки mods"
         }
         check(file.isFile && file.delete()) { "Не удалось удалить мод" }
     }
@@ -226,7 +240,8 @@ object ModrinthApi {
         gameDirectory: File,
         gameVersion: String,
         loader: String,
-        onProgress: (String) -> Unit = {}
+        onProgress: (String) -> Unit = {},
+        packId: String? = null
     ): ModInstallResult {
         require(project.projectId.matches(Regex("[A-Za-z0-9]{4,64}"))) { "Некорректный ID проекта" }
         require(gameVersion.matches(Regex("[A-Za-z0-9._-]{1,80}"))) { "Недопустимая версия Minecraft" }
@@ -285,7 +300,7 @@ object ModrinthApi {
                 "Modrinth не предоставил корректный SHA-512"
             }
 
-            val directory = ModsStore.modsDirectory(gameDirectory, gameVersion, loader)
+            val directory = ModsStore.modsDirectory(gameDirectory, gameVersion, loader, packId)
             val safeName = safeJarName(fileName)
             val existing = File(directory, safeName)
             if (existing.isFile && existing.length() == expectedSize && sha512(existing) == expectedSha512.lowercase()) {
