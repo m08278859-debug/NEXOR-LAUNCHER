@@ -7,9 +7,10 @@ import kotlinx.coroutines.withContext
 /**
  * Explicit capability report for each Minecraft windowing generation.
  *
- * NEXOR has an Android EGL Surface bridge, GLFW input mapping, LWJGL 3.3.1,
- * MobileGlues and OpenAL Soft. The capability gate checks the required ARM64
- * files; actual Minecraft rendering still requires a physical-device test.
+ * GLFW is hosted by a child Android ARM64 HotSpot executable. The native shim
+ * creates a MobileGlues EGL pbuffer, publishes RGBA frames through a shared
+ * file-backed ring, and receives input over a local Unix-domain socket.
+ * Device-specific pbuffer support and binary execution remain runtime checks.
  */
 internal data class AndroidBackendReport(
     val backend: MinecraftWindowingBackend,
@@ -133,8 +134,8 @@ internal object AndroidMinecraftBackendRegistry {
 }
 
 /**
- * GameSurfacePage attaches the Android Surface before preparing the JVM, then
- * executes the prepared Minecraft main class on its dedicated game thread.
+ * Prepares a validated launch configuration for AndroidGameProcessSession.
+ * Minecraft never attempts to create a second VM inside the ART app process.
  */
 internal object MinecraftLaunchBackend {
     fun inspect(
@@ -152,7 +153,7 @@ internal object MinecraftLaunchBackend {
         runtimeHome: File,
         gameRoot: File,
         nativeLibraryDirectory: File,
-        dependencyDirectory: File,
+        @Suppress("UNUSED_PARAMETER") dependencyDirectory: File,
         launcherNativeLibraryDirectory: File? = null
     ): MinecraftLaunchConfiguration {
         require(plan.windowingBackend == MinecraftWindowingBackend.GLFW) {
