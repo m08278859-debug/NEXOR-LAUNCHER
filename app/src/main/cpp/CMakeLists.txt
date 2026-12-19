@@ -4,8 +4,8 @@ project(nexor_jvmbridge LANGUAGES C CXX)
 include(FetchContent)
 
 # Build OpenAL Soft for Android and require the platform's OpenSL ES backend.
-# LWJGL's Android OpenAL JNI binding will still need to be added separately;
-# packaging this shared library alone does not make Minecraft audio operational.
+# The official LWJGL 3.3.1 OpenAL JNI wrappers are compiled into this same
+# libopenal.so below, matching the library name requested by Minecraft.
 set(LIBTYPE SHARED CACHE STRING "OpenAL library type" FORCE)
 set(ALSOFT_UTILS OFF CACHE BOOL "" FORCE)
 set(ALSOFT_EXAMPLES OFF CACHE BOOL "" FORCE)
@@ -45,6 +45,8 @@ file(GLOB_RECURSE LWJGL_GLFW_JNI CONFIGURE_DEPENDS
 file(GLOB_RECURSE LWJGL_OPENAL_JNI CONFIGURE_DEPENDS
     "${LWJGL_GENERATED_DIR}/openal/*.c")
 set(LWJGL_CORE_HEADERS "${LWJGL_GENERATED_DIR}/core")
+set(LWJGL_CORE_LINUX_HEADERS "${LWJGL_GENERATED_DIR}/core/linux")
+set(LWJGL_CORE_GENERATED_HEADERS "${LWJGL_GENERATED_DIR}/core/linux")
 
 if(NOT LWJGL_GLFW_JNI)
     message(FATAL_ERROR "LWJGL GLFW JNI sources are missing. Run scripts/build-lwjgl3-android.sh.")
@@ -62,6 +64,8 @@ target_compile_options(glfw PRIVATE -fvisibility=hidden)
 target_compile_definitions(glfw PRIVATE LWJGL_LINUX)
 target_include_directories(glfw PRIVATE
     "${LWJGL_CORE_HEADERS}"
+    "${LWJGL_CORE_LINUX_HEADERS}"
+    "${LWJGL_CORE_GENERATED_HEADERS}"
     "${glfw_headers_SOURCE_DIR}/include"
 )
 find_library(glfw-log-lib log)
@@ -84,7 +88,11 @@ find_library(android-lib android)
 # Minecraft's org.lwjgl.openal classes.
 target_sources(OpenAL PRIVATE ${LWJGL_OPENAL_JNI})
 target_compile_definitions(OpenAL PRIVATE LWJGL_LINUX)
-target_include_directories(OpenAL PRIVATE "${LWJGL_CORE_HEADERS}")
+target_include_directories(OpenAL PRIVATE
+    "${LWJGL_CORE_HEADERS}"
+    "${LWJGL_CORE_LINUX_HEADERS}"
+    "${LWJGL_CORE_GENERATED_HEADERS}"
+)
 
 target_link_libraries(
     nexor_jvmbridge
