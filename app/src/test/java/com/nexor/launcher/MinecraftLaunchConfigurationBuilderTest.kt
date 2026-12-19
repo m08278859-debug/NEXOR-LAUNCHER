@@ -302,4 +302,64 @@ class MinecraftLaunchConfigurationBuilderTest {
         assertTrue(error is IllegalArgumentException)
         assertFalse(plan.isMetadataComplete)
     }
+    @Test
+    fun glfwAndOpenAlReuseProcessSharedLibrariesInsteadOfCopyingDuplicates() {
+        val root = temporaryFolder.newFolder("shared-native-game")
+        val versionId = "1.20.1"
+        val instance = createVersion(root, versionId)
+        val javaHome = createJavaRuntime(17)
+        createLibrary(root, "org.lwjgl:lwjgl-glfw:3.3.1")
+        val launcherNativeDirectory = createNativeSet(
+            root,
+            listOf(
+                "liblwjgl.so",
+                "liblwjgl_opengl.so",
+                "liblwjgl_stb.so",
+                "liblwjgl_freetype.so",
+                "libglfw.so",
+                "libopenal.so",
+                "libmobileglues.so"
+            )
+        )
+        val gameNativeDirectory = File(root, "native/android-arm64").apply { mkdirs() }
+        val metadata = JSONObject(
+            """
+            {
+              "javaVersion":{"majorVersion":17},
+              "mainClass":"net.minecraft.client.main.Main",
+              "libraries":[{"name":"org.lwjgl:lwjgl-glfw:3.3.1"}],
+              "arguments":{"jvm":["-Xmx1G"],"game":[]}
+            }
+            """.trimIndent()
+        )
+        val plan = MinecraftLaunchPlanBuilder.build(
+            versionId = versionId,
+            metadata = metadata,
+            gameDirectory = root,
+            runtimeHome = javaHome,
+            instanceDirectory = instance
+        )
+
+        val config = MinecraftLaunchConfigurationBuilder.build(
+            plan = plan,
+            runtimeHome = javaHome,
+            gameRoot = root,
+            nativeLibraryDirectory = gameNativeDirectory,
+            launcherNativeLibraryDirectory = launcherNativeDirectory
+        )
+
+        assertTrue(config.jvmArguments.contains(
+            "-Dorg.lwjgl.glfw.libname=" +
+                File(launcherNativeDirectory, "libglfw.so").canonicalPath
+        ))
+        assertTrue(config.jvmArguments.contains(
+            "-Dorg.lwjgl.openal.libname=" +
+                File(launcherNativeDirectory, "libopenal.so").canonicalPath
+        ))
+        assertFalse(File(gameNativeDirectory, "libglfw.so").exists())
+        assertFalse(File(gameNativeDirectory, "libopenal.so").exists())
+        assertTrue(File(gameNativeDirectory, "liblwjgl.so").isFile)
+        assertTrue(File(gameNativeDirectory, "liblwjgl_opengl.so").isFile)
+    }
+
 }
