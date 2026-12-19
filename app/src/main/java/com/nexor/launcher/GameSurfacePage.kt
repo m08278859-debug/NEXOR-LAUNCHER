@@ -51,10 +51,9 @@ private val GameSurfaceRed = Color(0xFFFF7777)
 /**
  * Experimental Minecraft session host.
  *
- * The Android SurfaceView is connected to the EGL-backed GLFW layer. The
- * Start button prepares the selected Mojang version and calls the embedded
- * JVM's main class. This path remains experimental until it has been tested
- * on a physical Android device.
+ * The Android SurfaceView displays frames from a standalone HotSpot process.
+ * GLFW renders into a MobileGlues EGL pbuffer; a shared-memory ring transports
+ * pixels and a local socket forwards input. Device verification is still needed.
  */
 @Composable
 fun GameSurfacePage(
@@ -73,7 +72,7 @@ fun GameSurfacePage(
     var preparing by remember { mutableStateOf(false) }
     var gameStarted by remember { mutableStateOf(false) }
     var gameSession by remember { mutableStateOf<AndroidGameProcessSession?>(null) }
-    var sharedFramebuffer by remember { mutableStateOf<SharedGameFrameBuffer?>(null)
+    var sharedFramebuffer by remember { mutableStateOf<SharedGameFrameBuffer?>(null) }
 
     val gameInput = remember(context) {
         AndroidGameInputAdapter(
