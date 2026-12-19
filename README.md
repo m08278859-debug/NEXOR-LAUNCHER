@@ -33,10 +33,13 @@ The app can install ARM64 Android OpenJDK runtimes for Java 8, 17, 21 and 25.
 Archives are hash-checked before extraction. Runtime selection follows each
 Minecraft version's declared Java requirement where metadata provides it.
 
-The JNI bridge validates the Android-native HotSpot library and exposes an
-embedded-JVM invocation entry point. That entry point has not yet been
-validated on a physical Android device and is not exposed as a playable
-Minecraft launch action.
+The JNI bridge can inspect an Android-native HotSpot runtime, but launching a
+second JVM from inside the Android application process is not supported.
+Android application processes already run ART, and Android permits only one
+Java VM per process. NEXOR therefore keeps the in-process HotSpot launch gate
+closed. A working Minecraft host needs a separate game process plus an
+Android-compatible surface/frame and input transport; that architecture is
+not implemented yet.
 
 ## Graphics and input diagnostics
 
@@ -66,12 +69,11 @@ The APK build now downloads MobileGlues 2.0.1.1 from its official release,
 verifies the published SHA-256, and packages its ARM64 OpenGL ES translation
 library. The GLFW shim loads that provider as its GL/EGL implementation.
 
-The LWJGL 3 Android native bundle (core, OpenGL, GLFW Java/native bindings,
-STB and OpenAL JNI) has not yet been integrated, and MobileGlues/GLFW have not
-yet been tested together with the Mojang client. The Android GLFW shim and
-input queue therefore are not yet proven to satisfy Minecraft's complete
-LWJGL ABI. The backend readiness gate remains closed. Minecraft has not yet
-been demonstrated running in this app.
+The LWJGL 3 Android native bundle, MobileGlues and the custom GLFW shim are
+packaged as integration groundwork, but they have not been tested together
+with the Mojang client. More importantly, the current in-process HotSpot
+invocation cannot run alongside Android ART. The backend readiness gate is
+closed, and Minecraft has not yet been demonstrated running in this app.
 
 A desktop OpenGL compatibility wrapper by itself is not enough for modern
 Minecraft: the selected game version's required GL feature level, window
@@ -122,9 +124,9 @@ hash checks are not a malware scan.
 - The app does not claim that a Minecraft version is playable just because its
   files and launch arguments can be prepared.
 - The Android SurfaceView, EGL-backed GLFW shim, MobileGlues package and
-  OpenAL Soft output probe are integration groundwork; Minecraft remains
-  unavailable until the complete LWJGL 3 Android native bundle and real-game
-  graphics/audio lifecycle are integrated and tested.
+  OpenAL Soft output probe are integration groundwork, not a playable client.
+  Android allows only one Java VM per process, so a separate game process and
+  a supported frame/input transport must be built before Minecraft can launch.
 - Do not redistribute proprietary Minecraft assets. Downloaded game files stay
   in the user's private app storage.
 
