@@ -151,8 +151,8 @@ EXPORT int glfwInit(void) {
 }
 EXPORT void glfwTerminate(void) { LOG("glfwTerminate"); }
 EXPORT void glfwInitHint(int h, int v) {}
-EXPORT void glfwGetVersion(int* a, int* b, int* c) { if (a) *a = 3; if (b) *b = 3; if (c) *c = 8; }
-EXPORT const char* glfwGetVersionString(void) { return "3.3.8 Mobilix (Android EGL)"; }
+EXPORT void glfwGetVersion(int* a, int* b, int* c) { if (a) *a = 3; if (b) *b = 4; if (c) *c = 0; }
+EXPORT const char* glfwGetVersionString(void) { return "3.4.0 NEXOR Android EGL"; }
 EXPORT int glfwGetError(const char** d) { if (d) *d = NULL; return 0; }
 EXPORT errfun glfwSetErrorCallback(errfun f) { errfun o = G.err; G.err = f; return o; }
 EXPORT int glfwGetPlatform(void) { return 0x60005; }
