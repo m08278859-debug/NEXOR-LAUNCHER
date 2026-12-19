@@ -65,7 +65,7 @@ internal object AndroidMinecraftBackendRegistry {
         val directory = nativeLibraryDirectory.canonicalFile
         val launcherDirectory = launcherNativeLibraryDirectory?.canonicalFile
         fun libraryFile(name: String): File {
-            val root = if (name in setOf("libglfw.so", "libopenal.so")) {
+            val root = if (name in setOf("libglfw.so", "libopenal.so", "libmobileglues.so")) {
                 launcherDirectory ?: directory
             } else {
                 directory
