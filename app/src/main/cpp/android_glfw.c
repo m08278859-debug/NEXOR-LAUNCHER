@@ -117,12 +117,22 @@ EXPORT void smc_set_surface(ANativeWindow* w, int width, int height) {
 
 
 
-EXPORT void smc_set_gl_lib(const char* path) {
+EXPORT int smc_set_gl_lib(const char* path) {
+    if (path == NULL || *path == '\\0') return 0;
+    if (G.gl_lib != NULL) {
+        return 1;
+    }
     G.gl_lib = dlopen(path, RTLD_NOW | RTLD_GLOBAL);
-    LOG("gl lib %s -> %p", path, G.gl_lib);
-    if (!G.gl_lib) ELOG("не удалось загрузить GL-библиотеку %s: %s", path, dlerror());
+    LOG("GL provider %s -> %p", path, G.gl_lib);
+    if (!G.gl_lib) {
+        const char* error = dlerror();
+        ELOG("не удалось загрузить GL-библиотеку %s: %s", path,
+             error ? error : "unknown dlopen error");
+        return 0;
+    }
     // Resolve EGL from the selected GL implementation (for example MobileGlues).
-    if (G.gl_lib) egl_use_mg(G.gl_lib);
+    egl_use_mg(G.gl_lib);
+    return 1;
 }
 
 static double now(void) {
@@ -319,6 +329,17 @@ EXPORT void glfwPollEvents(void) {
                 if (G.mbtn) G.mbtn(&G, b, e.c, 0); break; }
             case 5: if (G.scroll) G.scroll(&G, e.a, e.b); break;
             case 6: if (G.focus) G.focus(&G, e.c); break;
+            case 7: { // relative touch-look while GLFW_CURSOR_DISABLED is active
+                if (G.cursor_mode == 0x34003) {
+                    G.cx += e.a;
+                    G.cy += e.b;
+                } else {
+                    G.cx = e.a;
+                    G.cy = e.b;
+                }
+                if (G.cpos) G.cpos(&G, G.cx, G.cy);
+                break;
+            }
         }
     }
 }
