@@ -148,12 +148,13 @@ internal object MinecraftLaunchBackend {
     ): PreparedMinecraftLaunch {
         // Stage the APK-owned native bundle before evaluating the backend report.
         // The configuration builder repeats this idempotently for preflight flows.
-        if (plan.windowingBackend == MinecraftWindowingBackend.GLFW &&
-            launcherNativeLibraryDirectory != null
-        ) {
+        if (plan.windowingBackend == MinecraftWindowingBackend.GLFW) {
+            val processNativeDirectory = requireNotNull(launcherNativeLibraryDirectory) {
+                "Android app nativeLibraryDir is required to reuse the process-wide GLFW/OpenAL/MobileGlues libraries"
+            }
             withContext(Dispatchers.IO) {
                 AndroidNativeLibraryStager.stage(
-                    launcherNativeLibraryDirectory,
+                    processNativeDirectory,
                     nativeLibraryDirectory
                 )
             }
