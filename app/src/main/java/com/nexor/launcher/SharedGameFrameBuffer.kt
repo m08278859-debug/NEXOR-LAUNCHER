@@ -72,8 +72,8 @@ internal class SharedGameFrameBuffer private constructor(
     }
 
     companion object {
-        const val MAX_WIDTH = 960
-        const val MAX_HEIGHT = 540
+        const val MAX_WIDTH = 640
+        const val MAX_HEIGHT = 360
         const val SLOT_COUNT = 3
         private const val BYTES_PER_PIXEL = 4
         private const val HEADER_BYTES = 64
