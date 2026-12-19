@@ -197,8 +197,8 @@ static int nexor_map_framebuffer(void) {
     nexor_frame_map = mmap(NULL, nexor_frame_size, PROT_READ | PROT_WRITE, MAP_SHARED, nexor_frame_fd, 0);
     if (nexor_frame_map == MAP_FAILED) return 0;
     uint32_t* header = (uint32_t*)nexor_frame_map;
-    if (header[0] != NEXOR_FRAME_MAGIC || header[7] != NEXOR_FRAME_SLOTS) return 0;
-    nexor_frame_max_width = header[7 - 1];
+    if (header[0] != NEXOR_FRAME_MAGIC || header[9] != NEXOR_FRAME_SLOTS) return 0;
+    nexor_frame_max_width = header[7];
     nexor_frame_max_height = header[8];
     if (nexor_frame_max_width == 0 || nexor_frame_max_height == 0) return 0;
     size_t required = NEXOR_FRAME_HEADER +
