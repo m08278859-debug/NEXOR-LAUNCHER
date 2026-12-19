@@ -32,9 +32,9 @@ internal object AndroidMinecraftBackendRegistry {
      * Keep the game launch gate closed until a separate-process renderer/IPC
      * host exists.
      */
-    const val embeddedJvmLaunchSupported = false
-    const val embeddedJvmLaunchBlockReason =
-        "Запуск HotSpot внутри Android-приложения невозможен: процесс уже использует ART, а Android разрешает только одну JVM на процесс. Для Minecraft нужен отдельный игровой процесс с передачей изображения и ввода; он ещё не реализован."
+    const val separateGameProcessSupported = true
+    const val separateGameProcessStatus =
+        "Minecraft запускается в отдельной HotSpot JVM; кадры идут через общий EGL framebuffer, управление — через локальный IPC. Проверка MobileGlues на устройстве ещё необходима."
 
     fun inspect(
         backend: MinecraftWindowingBackend,
@@ -90,19 +90,17 @@ internal object AndroidMinecraftBackendRegistry {
             }.exceptionOrNull()?.let { "$name: ${it.message ?: "неверный ELF"}" }
         }
 
-        // The Android GLFW/EGL surface bridge, LWJGL 3.3.1 native build,
-        // MobileGlues GL provider and OpenAL Soft provider are now part of the
-        // ARM64 backend. Missing/invalid files still keep the capability closed.
-        // Physical-device launch validation remains a separate release gate.
+        // Process/IPC/framebuffer adapter is present for GLFW. Native files and
+        // actual EGL pbuffer support remain independent runtime checks.
         val implemented = backend == MinecraftWindowingBackend.GLFW &&
-            embeddedJvmLaunchSupported
+            separateGameProcessSupported
         val message = when {
             backend == MinecraftWindowingBackend.UNKNOWN ->
                 "Не удалось определить графический API игры."
             backend == MinecraftWindowingBackend.LEGACY_LWJGL2 ->
                 "Android-адаптер LWJGL 2 (окно, OpenGL, ввод и звук) ещё не реализован."
             backend == MinecraftWindowingBackend.GLFW ->
-                embeddedJvmLaunchBlockReason
+                separateGameProcessStatus
             backend == MinecraftWindowingBackend.SDL3 ->
                 "SDL3 Android glue, Vulkan/OpenGL, ввод и звук ещё не интегрированы."
             else -> "Android-графический backend недоступен."
@@ -156,32 +154,36 @@ internal object MinecraftLaunchBackend {
         nativeLibraryDirectory: File,
         dependencyDirectory: File,
         launcherNativeLibraryDirectory: File? = null
-    ): PreparedMinecraftLaunch {
-        check(AndroidMinecraftBackendRegistry.embeddedJvmLaunchSupported) {
-            AndroidMinecraftBackendRegistry.embeddedJvmLaunchBlockReason
+    ): MinecraftLaunchConfiguration {
+        require(plan.windowingBackend == MinecraftWindowingBackend.GLFW) {
+            "Для отдельной JVM сейчас поддерживается только LWJGL 3 / GLFW."
         }
-        // Stage the APK-owned native bundle before evaluating the backend report.
-        // The configuration builder repeats this idempotently for preflight flows.
-        if (plan.windowingBackend == MinecraftWindowingBackend.GLFW) {
-            val processNativeDirectory = requireNotNull(launcherNativeLibraryDirectory) {
-                "Android app nativeLibraryDir is required to reuse the process-wide GLFW/OpenAL/MobileGlues libraries"
-            }
-            withContext(Dispatchers.IO) {
-                AndroidNativeLibraryStager.stage(
-                    processNativeDirectory,
-                    nativeLibraryDirectory
-                )
-            }
+        val processNativeDirectory = requireNotNull(launcherNativeLibraryDirectory) {
+            "Нужен каталог нативных библиотек NEXOR для GLFW, OpenAL и MobileGlues."
         }
+        withContext(Dispatchers.IO) {
+            AndroidNativeLibraryStager.stage(processNativeDirectory, nativeLibraryDirectory)
+        }
+
         val report = inspect(plan, nativeLibraryDirectory, launcherNativeLibraryDirectory)
         AndroidMinecraftBackendRegistry.requireReady(report)
-        val configuration = MinecraftLaunchConfigurationBuilder.build(
-            plan = plan,
-            runtimeHome = runtimeHome,
-            gameRoot = gameRoot,
-            nativeLibraryDirectory = nativeLibraryDirectory,
-            launcherNativeLibraryDirectory = launcherNativeLibraryDirectory
-        )
-        return EmbeddedMinecraftLauncher.prepare(configuration, dependencyDirectory)
+
+        val configuration = withContext(Dispatchers.IO) {
+            MinecraftLaunchConfigurationBuilder.build(
+                plan = plan,
+                runtimeHome = runtimeHome,
+                gameRoot = gameRoot,
+                nativeLibraryDirectory = nativeLibraryDirectory,
+                launcherNativeLibraryDirectory = launcherNativeLibraryDirectory
+            )
+        }
+        val javaExecutable = File(configuration.javaHome, "bin/java")
+        check(javaExecutable.isFile) {
+            "В установленной Android Java отсутствует исполняемый файл bin/java."
+        }
+        check(javaExecutable.canExecute()) {
+            "Android не разрешает запуск bin/java из папки приложения. Этот runtime нельзя использовать как отдельный процесс."
+        }
+        return configuration
     }
 }
