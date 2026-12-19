@@ -31,10 +31,6 @@ internal object ExternalJvmCommandBuilder {
         require(host.canExecute()) {
             "Android не разрешил запуск встроенного NEXOR JVM host из nativeLibraryDir"
         }
-        require(dependencyDirectory.isDirectory) {
-            "Папка зависимостей Java runtime не найдена: $dependencyDirectory"
-        }
-
         // EmbeddedJvmInvocationBuilder removes command-line -cp and converts
         // the validated Minecraft classpath into the java.class.path VM option.
         val invocation = EmbeddedJvmInvocationBuilder.build(configuration)
