@@ -1422,7 +1422,7 @@ private fun ModsPage(
         }
         }
         Text(status, color = Muted, fontSize = 11.sp, modifier = Modifier.padding(vertical = 7.dp))
-        Text("Путь: profiles/$currentVersion/$loader/mods", color = Muted, fontSize = 10.sp)
+        Text("Путь: modpacks/${currentPackId}/mods", color = Muted, fontSize = 10.sp)
         Spacer(Modifier.height(8.dp))
         LazyColumn(
             modifier = Modifier.weight(1f),
