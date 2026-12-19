@@ -68,7 +68,7 @@ fun GameSurfacePage(
     var providerInfo by remember { mutableStateOf("Проверяем MobileGlues…") }
     var surfaceReady by remember { mutableStateOf(false) }
     var providerReady by remember { mutableStateOf(false) }
-    var launchStatus by remember { mutableStateOf("Нажми «Запустить Minecraft», когда окно будет готово.") }
+    var launchStatus by remember { mutableStateOf(AndroidMinecraftBackendRegistry.embeddedJvmLaunchBlockReason) }
     var preparing by remember { mutableStateOf(false) }
     var gameStarted by remember { mutableStateOf(false) }
 
@@ -343,7 +343,7 @@ fun GameSurfacePage(
                 )
                 Text(
                     launchStatus,
-                    color = if (launchStatus.startsWith("Не удалось")) GameSurfaceRed else Color.White,
+                    color = if (launchStatus.startsWith("Не удалось") || launchStatus.startsWith("Запуск HotSpot")) GameSurfaceRed else Color.White,
                     fontSize = 11.sp
                 )
             }
@@ -351,7 +351,8 @@ fun GameSurfacePage(
 
         Button(
             onClick = { launchMinecraft() },
-            enabled = surfaceReady && providerReady && !preparing && !gameStarted,
+            enabled = surfaceReady && providerReady && !preparing && !gameStarted &&
+                AndroidMinecraftBackendRegistry.embeddedJvmLaunchSupported,
             modifier = Modifier.fillMaxWidth().height(54.dp),
             colors = ButtonDefaults.buttonColors(
                 containerColor = GameSurfaceGreen,
@@ -365,6 +366,7 @@ fun GameSurfacePage(
                 when {
                     preparing -> "ПОДГОТОВКА…"
                     gameStarted -> "СЕАНС ЗАПУЩЕН"
+                    !AndroidMinecraftBackendRegistry.embeddedJvmLaunchSupported -> "НУЖЕН ОТДЕЛЬНЫЙ ИГРОВОЙ ПРОЦЕСС"
                     else -> "ЗАПУСТИТЬ MINECRAFT"
                 },
                 fontWeight = FontWeight.Bold
@@ -372,8 +374,7 @@ fun GameSurfacePage(
         }
 
         Text(
-            if (modpack == null) "Экспериментальный запуск Minecraft Java через локальную JVM, LWJGL 3.3.1, Android GLFW/EGL и MobileGlues. Совместимость с устройством ещё предстоит проверить."
-            else "Запускается изолированная сборка с загрузчиком ${modpack.loader.uppercase()} и её папкой mods. Совместимость графики и сам запуск ещё предстоит проверить на телефоне.",
+            "Текущий встроенный запуск отключён: Android уже использует ART и не разрешает запуск второй JVM в том же процессе. Требуется отдельный игровой процесс и передача изображения/ввода.",
             color = GameSurfaceMuted,
             fontSize = 10.sp
         )
