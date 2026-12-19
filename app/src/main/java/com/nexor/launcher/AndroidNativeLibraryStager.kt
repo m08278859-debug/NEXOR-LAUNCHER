@@ -4,14 +4,19 @@ import java.io.File
 
 /**
  * Stages ARM64 LWJGL libraries beside the version-specific Minecraft natives.
- * GLFW, OpenAL and MobileGlues stay in Android's nativeLibraryDir because the
- * app JNI bridge already loads them; Minecraft must reuse those same instances.
+ * GLFW, OpenAL, MobileGlues and the APK-bundled process host remain in the
+ * Android nativeLibraryDir and are loaded/executed by the child process.
  */
 internal object AndroidNativeLibraryStager {
     // These libraries are also dependencies or dynamically loaded providers of the app's JNI
     // bridge. Keep one process-wide instance so the Surface/EGL and GL-provider state, plus OpenAL device state, are shared
     // with Minecraft's LWJGL loader.
-    private val processSharedLibraries = setOf("libglfw.so", "libopenal.so", "libmobileglues.so")
+    private val processSharedLibraries = setOf(
+        "libglfw.so",
+        "libopenal.so",
+        "libmobileglues.so",
+        "libnexor_gamehost.so"
+    )
 
     val requiredLibraries = listOf(
         "liblwjgl.so",
@@ -20,7 +25,8 @@ internal object AndroidNativeLibraryStager {
         "liblwjgl_freetype.so",
         "libglfw.so",
         "libopenal.so",
-        "libmobileglues.so"
+        "libmobileglues.so",
+        "libnexor_gamehost.so"
     )
 
     fun stage(
