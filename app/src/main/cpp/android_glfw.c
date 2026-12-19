@@ -167,7 +167,7 @@ static int nexor_connect_host(void) {
     struct sockaddr_un address;
     memset(&address, 0, sizeof(address));
     address.sun_family = AF_UNIX;
-    address.sun_path[0] = '\\0';
+    address.sun_path[0] = '\0';
     memcpy(address.sun_path + 1, name, length);
     socklen_t address_length = (socklen_t)(offsetof(struct sockaddr_un, sun_path) + 1 + length);
     if (connect(fd, (struct sockaddr*)&address, address_length) != 0) {
@@ -178,7 +178,7 @@ static int nexor_connect_host(void) {
     int flags = fcntl(fd, F_GETFL, 0);
     if (flags >= 0) fcntl(fd, F_SETFL, flags | O_NONBLOCK);
     nexor_ipc_fd = fd;
-    const char hello[] = "GLFW_CONNECTED\\n";
+    const char hello[] = "GLFW_CONNECTED\n";
     (void)send(fd, hello, sizeof(hello) - 1, MSG_NOSIGNAL);
     return 1;
 }
@@ -212,8 +212,17 @@ static void nexor_handle_input_line(char* line) {
     double x = 0.0, y = 0.0;
     if (sscanf(line, "KEY|%d|%d", &a, &b) == 2) smc_push_event(1, a, 0.0, b);
     else if (sscanf(line, "CHAR|%d", &a) == 1) smc_push_event(2, a, 0.0, 0);
-    else if (sscanf(line, "MOVE|%lf|%lf", &x, &y) == 2) smc_push_event(7, x, y, 0);
-    else if (sscanf(line, "MOUSE|%d|%d|%lf|%lf", &a, &b, &x, &y) == 4) smc_push_event(4, a, 0.0, b);
+    else if (strncmp(line, "MOVE|", 5) == 0) {
+        double dx = 0.0, dy = 0.0, absolute_x = 0.0, absolute_y = 0.0;
+        if (sscanf(line, "MOVE|%lf|%lf|%lf|%lf", &dx, &dy, &absolute_x, &absolute_y) == 4) {
+            if (G.cursor_mode == 0x34003) smc_push_event(7, dx, dy, 0);
+            else smc_push_event(3, absolute_x, absolute_y, 0);
+        }
+    }
+    else if (sscanf(line, "MOUSE|%d|%d|%lf|%lf", &a, &b, &x, &y) == 4) {
+        smc_push_event(3, x, y, 0);
+        smc_push_event(4, a, 0.0, b);
+    }
     else if (sscanf(line, "SCROLL|%lf|%lf", &x, &y) == 2) smc_push_event(5, x, y, 0);
     else if (sscanf(line, "FOCUS|%d", &a) == 1) smc_push_event(6, 0.0, 0.0, a);
     else if (strcmp(line, "EXIT") == 0) G.should_close = 1;
@@ -232,8 +241,8 @@ static void nexor_poll_host_input(void) {
         if (count == 0) { G.should_close = 1; break; }
         for (ssize_t i = 0; i < count; ++i) {
             char ch = incoming[i];
-            if (ch == '\\n') {
-                nexor_ipc_rx[nexor_ipc_rx_used] = '\\0';
+            if (ch == '\n') {
+                nexor_ipc_rx[nexor_ipc_rx_used] = '\0';
                 if (nexor_ipc_rx_used > 0) nexor_handle_input_line(nexor_ipc_rx);
                 nexor_ipc_rx_used = 0;
             } else if (ch != '\\r' && nexor_ipc_rx_used + 1 < sizeof(nexor_ipc_rx)) {
@@ -364,7 +373,7 @@ EXPORT void* glfwCreateWindow(int width, int height, const char* title, void* mo
     G.vm.width = G.w; G.vm.height = G.h;
     ELOG("glfwCreateWindow ready %dx%d (offscreen=%d)", G.w, G.h, G.offscreen);
     if (nexor_ipc_fd >= 0) {
-        const char ready[] = "GLFW_WINDOW_READY\\n";
+        const char ready[] = "GLFW_WINDOW_READY\n";
         (void)send(nexor_ipc_fd, ready, sizeof(ready) - 1, MSG_NOSIGNAL);
     }
     return &G;
