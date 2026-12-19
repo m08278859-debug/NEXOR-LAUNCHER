@@ -133,11 +133,18 @@ fun GameSurfacePage(
     LaunchedEffect(Unit) {
         providerReady = false
         providerInfo = withContext(Dispatchers.IO) {
-            val library = File(context.applicationInfo.nativeLibraryDir, "libmobileglues.so")
-            if (!library.isFile) {
-                "ERROR: MobileGlues не извлечён из APK в nativeLibraryDir."
-            } else {
-                "OK: MobileGlues найден; отдельная JVM загрузит его при создании EGL pbuffer."
+            val nativeDirectory = File(context.applicationInfo.nativeLibraryDir)
+            val library = File(nativeDirectory, "libmobileglues.so")
+            val host = File(nativeDirectory, "libnexor_gamehost.so")
+            when {
+                !library.isFile ->
+                    "ERROR: MobileGlues не извлечён из APK в nativeLibraryDir."
+                !host.isFile ->
+                    "ERROR: В APK отсутствует нативный JVM host. Нужна версия 0.9.9+."
+                !host.canExecute() ->
+                    "ERROR: Android не разрешил запуск APK-бинарника JVM host."
+                else ->
+                    "OK: MobileGlues и APK-host найдены; HotSpot будет создан в отдельном процессе."
             }
         }
         providerReady = providerInfo.startsWith("OK:")
